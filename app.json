@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Clinic Token",
+    "slug": "clinic-token",
+    "version": "1.0.0",
+    "scheme": "clinictoken",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.syedwaheedz.clinictoken",
+      "infoPlist": { "ITSAppUsesNonExemptEncryption": false }
+    },
+    "android": {
+      "package": "com.syedwaheedz.clinictoken",
+      "adaptiveIcon": {
+        "backgroundColor": "#121416",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-camera", { "cameraPermission": "The camera is used only to scan the clinic's QR code.", "microphonePermission": false, "recordAudioAndroid": false }],
+      "expo-notifications"
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": { "eas": { "projectId": "" } }
+  }
+}
