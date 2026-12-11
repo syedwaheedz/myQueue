@@ -1,0 +1,35 @@
+name: EAS update (over the air)
+
+# Sends JavaScript-only fixes to installed apps without a store release.
+# Apps pick it up on their next launch. Native changes still need a new build.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Which builds get the update
+        required: true
+        default: production
+        type: choice
+        options: [preview, production]
+      message:
+        description: What changed
+        required: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npx eas-cli@latest update --channel "$CHANNEL" --environment "$CHANNEL" --message "$MESSAGE" --non-interactive
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          MESSAGE: ${{ inputs.message }}

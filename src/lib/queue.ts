@@ -1,7 +1,7 @@
 // Shared queue types and maths. Pure functions, so they run the same on
 // Android, iOS, web and in tests.
 
-export type TokenStatus = 'waiting' | 'serving' | 'done' | 'skipped';
+export type TokenStatus = 'waiting' | 'serving' | 'done' | 'skipped' | 'cancelled';
 
 export interface Token {
   number: number;
@@ -9,14 +9,27 @@ export interface Token {
   name?: string; // staff only
   phone?: string; // staff only
   calledAt?: number; // ms
+  source?: 'desk' | 'self';
 }
 
-export interface Clinic {
+/** A clinic, lab, restaurant or office. It has one or more queues (sections or counters). */
+export interface Place {
   id: string;
   slug: string;
   name: string;
-  doctor: string | null;
+  address: string | null;
+  logoUrl: string | null;
+}
+
+export interface Queue {
+  id: string;
+  placeId: string;
+  code: string; // used in links: /q/<place slug>/<code>
+  name: string; // "General", "Men's section", "Dr. Rao"
   avgMinutes: number;
+  selfJoin: boolean;
+  dailyLimit: number | null;
+  active: boolean;
 }
 
 export interface QueueState {
@@ -47,17 +60,17 @@ export function indiaToday(now: number = Date.now()): string {
   return new Date(now + 330 * 60_000).toISOString().slice(0, 10);
 }
 
-export function summarise(s: QueueState, clinic: Pick<Clinic, 'avgMinutes'>): Summary {
+export function summarise(s: QueueState, queue: Pick<Queue, 'avgMinutes'>): Summary {
   const byNum = (a: Token, b: Token) => a.number - b.number;
   const waiting = s.tokens.filter(t => t.status === 'waiting').sort(byNum);
   const serving = s.tokens.find(t => t.status === 'serving') ?? null;
   const skipped = s.tokens.filter(t => t.status === 'skipped').sort(byNum);
-  const avgMinutes = s.avgSeconds ? s.avgSeconds / 60 : clinic.avgMinutes || 8;
+  const avgMinutes = s.avgSeconds ? s.avgSeconds / 60 : queue.avgMinutes || 8;
   return { waiting, serving, skipped, current: serving?.number ?? 0, avgMinutes };
 }
 
-export function summariseFor(s: QueueState, clinic: Pick<Clinic, 'avgMinutes'>, myNumber: number): MySummary {
-  const base = summarise(s, clinic);
+export function summariseFor(s: QueueState, queue: Pick<Queue, 'avgMinutes'>, myNumber: number): MySummary {
+  const base = summarise(s, queue);
   const t = s.tokens.find(x => x.number === myNumber);
   const mine: MySummary['mine'] = t ? t.status : 'unknown';
   let ahead = 0;
@@ -81,7 +94,7 @@ export function waNumber(phone: string | undefined): string {
 }
 
 // ---- Queue actions on an in-memory state (used by demo mode and tests).
-// The live backend runs the same rules inside Postgres (supabase/schema.sql).
+// The live backend runs the same rules inside Postgres (supabase/migrations).
 
 export function emptyState(day = indiaToday()): QueueState {
   return { day, lastIssued: 0, paused: false, notice: '', avgSeconds: null, tokens: [] };
@@ -91,10 +104,27 @@ export function rollDay(s: QueueState, day = indiaToday()): QueueState {
   return s.day === day ? s : emptyState(day);
 }
 
-export function issue(s: QueueState, name = '', phone = ''): [QueueState, number] {
+export function issue(s: QueueState, name = '', phone = '', source: 'desk' | 'self' = 'desk'): [QueueState, number] {
   const n = s.lastIssued + 1;
-  const token: Token = { number: n, status: 'waiting', name: name.trim().slice(0, 60), phone: phone.replace(/[^0-9+]/g, '').slice(0, 16) };
+  const token: Token = { number: n, status: 'waiting', source, name: name.trim().slice(0, 60), phone: phone.replace(/[^0-9+]/g, '').slice(0, 16) };
   return [{ ...s, lastIssued: n, tokens: [...s.tokens, token] }, n];
+}
+
+/** A person leaves the queue (only while still waiting). */
+export function cancel(s: QueueState, n: number): [QueueState, boolean] {
+  const t = s.tokens.find(x => x.number === n && x.status === 'waiting');
+  if (!t) return [s, false];
+  return [{ ...s, tokens: s.tokens.map(x => (x === t ? { ...x, status: 'cancelled' as TokenStatus } : x)) }, true];
+}
+
+/** Checks the same limits as the database before a self-join. Returns an error message or null. */
+export function joinProblem(q: Pick<Queue, 'active' | 'selfJoin' | 'dailyLimit'>, s: QueueState, name: string): string | null {
+  if (!q.active) return 'This queue is not open';
+  if (!q.selfJoin) return 'Please ask at the desk for a token';
+  if (name.trim().length < 2) return 'Please enter your name';
+  if (s.paused) return 'The queue is paused right now';
+  if (q.dailyLimit != null && s.lastIssued >= q.dailyLimit) return "Today's tokens are all taken";
+  return null;
 }
 
 export function callNext(s: QueueState, skip = false, now = Date.now()): [QueueState, number | null] {
@@ -119,4 +149,28 @@ export function recall(s: QueueState, n: number): QueueState {
 
 export function setPause(s: QueueState, paused: boolean, notice = ''): QueueState {
   return { ...s, paused, notice: paused ? notice.slice(0, 140) : '' };
+}
+
+export interface DayStats {
+  day: string;
+  queueName: string;
+  issued: number;
+  served: number;
+  skipped: number;
+  selfJoined: number;
+  avgWaitMinutes: number | null;
+}
+
+/** Today's numbers for one queue (demo mode; the live report comes from place_stats in Postgres). */
+export function dayStats(s: QueueState, queueName: string): DayStats {
+  const served = s.tokens.filter(t => t.status === 'done' || t.status === 'serving').length;
+  return {
+    day: s.day,
+    queueName,
+    issued: s.lastIssued,
+    served,
+    skipped: s.tokens.filter(t => t.status === 'skipped').length,
+    selfJoined: s.tokens.filter(t => t.source === 'self').length,
+    avgWaitMinutes: null,
+  };
 }

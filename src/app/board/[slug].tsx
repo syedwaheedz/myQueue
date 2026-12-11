@@ -1,52 +1,67 @@
 import React from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { QrCode } from '../../components/QrCode';
-import { useQueue } from '../../lib/useQueue';
-import { summarise } from '../../lib/queue';
-import { patientLink } from '../../lib/config';
+import { usePlace, useQueueState } from '../../lib/useQueue';
+import { summarise, type Queue } from '../../lib/queue';
+import { joinLink, placeLink } from '../../lib/config';
 import { LED } from '../../lib/theme';
 import { T } from '../../lib/i18n';
 
-/** Waiting-room display for a TV, tablet or old phone. Keeps the screen on. */
+function Tile({ queue, size, showName }: { queue: Queue; size: number; showName: boolean }) {
+  const { state } = useQueueState(queue, false);
+  const m = state ? summarise(state, queue) : null;
+  return (
+    <View style={{ flex: 1, minWidth: 260, backgroundColor: '#1a1e21', borderRadius: 20, padding: 16, alignItems: 'center', justifyContent: 'center' }}>
+      {showName && <Text style={{ color: '#fff', fontSize: Math.max(22, size * 0.16), fontWeight: '800', textAlign: 'center' }} numberOfLines={1}>{queue.name}</Text>}
+      <Text style={{ color: LED.label, fontSize: Math.max(16, size * 0.1) }}>{T.nowServing.en} · {T.nowServing.te}</Text>
+      <Text style={{ color: LED.red, fontSize: size, lineHeight: size * 1.05, fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,42,26,0.6)', textShadowRadius: 24 }}>{m?.current || '–'}</Text>
+      {state?.paused ? (
+        <Text style={{ color: '#ffb347', fontSize: Math.max(18, size * 0.12), fontWeight: '700', textAlign: 'center' }}>{T.paused.en}{state.notice ? `: ${state.notice}` : ''}</Text>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {(m?.waiting ?? []).slice(0, 4).map(t => (
+            <Text key={t.number} style={{ color: LED.soft, backgroundColor: '#262b2f', borderRadius: 12, paddingHorizontal: 14, fontSize: Math.max(28, size * 0.22), fontWeight: '800' }}>{t.number}</Text>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Waiting-room display for a TV, tablet or old phone. Shows every open queue. Keeps the screen on. */
 export default function Board() {
   useKeepAwake();
-  const { slug } = useLocalSearchParams<{ slug: string }>();
-  const { clinic, queue, error } = useQueue(slug, false);
+  const { slug, q } = useLocalSearchParams<{ slug: string; q?: string }>();
+  const { place, queues, error } = usePlace(slug);
   const { width, height } = useWindowDimensions();
-  const big = Math.min(width * 0.45, height * 0.5);
-  if (error || !clinic || !queue) {
+  if (error || !place) {
     return <View style={{ flex: 1, backgroundColor: LED.bg, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: LED.label, fontSize: 20 }}>{error ?? 'Loading…'}</Text></View>;
   }
-  const m = summarise(queue, clinic);
+  const wanted = q ? q.split(',') : null;
+  const shown = queues.filter(x => x.active && (!wanted || wanted.includes(x.code))).slice(0, 6);
+  const cols = shown.length <= 1 ? 1 : width > height ? Math.min(3, shown.length) : 1;
+  const rows = Math.ceil(shown.length / cols) || 1;
+  const size = Math.min((width / cols) * 0.42, (height / rows) * 0.42);
+  const qrValue = shown.length === 1 && shown[0].selfJoin ? joinLink(place.slug, shown[0].code) : placeLink(place.slug);
   return (
-    <View style={{ flex: 1, backgroundColor: LED.bg, padding: 24, justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Pressable onLongPress={() => router.back()} accessibilityHint="Long press to leave the board">
-          <Text style={{ color: '#fff', fontSize: Math.max(24, width * 0.035), fontWeight: '800' }}>{clinic.name}</Text>
+    <View style={{ flex: 1, backgroundColor: LED.bg, padding: 20, gap: 16 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        {place.logoUrl ? <Image source={{ uri: place.logoUrl }} style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: '#fff' }} resizeMode="contain" /> : null}
+        <Pressable onLongPress={() => router.back()} accessibilityHint="Long press to leave the board" style={{ flex: 1 }}>
+          <Text style={{ color: '#fff', fontSize: Math.max(24, width * 0.03), fontWeight: '800' }} numberOfLines={1}>{place.name}</Text>
         </Pressable>
-        <Text style={{ color: LED.label, fontSize: Math.max(16, width * 0.02) }}>{clinic.doctor ?? ''}</Text>
       </View>
-      <View style={{ alignItems: 'center' }}>
-        <Text style={{ color: LED.label, fontSize: Math.max(20, width * 0.028), fontWeight: '600' }}>{T.nowServing.en} · {T.nowServing.te}</Text>
-        <Text style={{ color: LED.red, fontSize: big, lineHeight: big * 1.05, fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,42,26,0.6)', textShadowRadius: 24 }}>{m.current || '–'}</Text>
-        {queue.paused ? (
-          <Text style={{ color: '#ffb347', fontSize: Math.max(20, width * 0.03), fontWeight: '700' }}>{T.paused.en}{queue.notice ? `: ${queue.notice}` : ''}</Text>
-        ) : (
-          <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {m.waiting.slice(0, 4).map(t => (
-              <Text key={t.number} style={{ color: LED.soft, backgroundColor: '#1d2124', borderRadius: 14, paddingHorizontal: 18, fontSize: Math.max(36, width * 0.06), fontWeight: '800' }}>{t.number}</Text>
-            ))}
-          </View>
-        )}
+      <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+        {shown.map(x => <Tile key={x.id} queue={x} size={size} showName={shown.length > 1 || x.name !== 'General'} />)}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16 }}>
         <View style={{ flexShrink: 1 }}>
-          <Text style={{ color: LED.label, fontSize: Math.max(14, width * 0.016) }}>{T.scan.en}</Text>
-          <Text style={{ color: LED.label, fontSize: Math.max(14, width * 0.016), opacity: 0.8 }}>{T.scan.te}</Text>
+          <Text style={{ color: LED.label, fontSize: Math.max(16, width * 0.018), fontWeight: '700' }}>{T.scanJoin.en}</Text>
+          <Text style={{ color: LED.label, fontSize: Math.max(14, width * 0.016), opacity: 0.8 }}>{T.scanJoin.te}</Text>
         </View>
-        <QrCode value={patientLink(clinic.slug)} size={Math.max(110, Math.min(180, width * 0.12))} />
+        <QrCode value={qrValue} size={Math.max(110, Math.min(180, width * 0.12))} />
       </View>
     </View>
   );

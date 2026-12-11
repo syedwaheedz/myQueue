@@ -1,51 +1,60 @@
-import React, { useEffect, useState } from 'react';
-import { Platform, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
-import { Bi, Button, Card, Field, H1, Muted, Screen } from '../components/ui';
+import React, { useCallback, useState } from 'react';
+import { Platform, ScrollView, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { Bi, Button, Card, Field, H1, Muted, Screen, SectionTitle, page } from '../components/ui';
 import { backend } from '../lib/backend';
-import { getJSON } from '../lib/storage';
-import { T } from '../lib/i18n';
-
-type Recent = { slug: string; token: number; name: string; day: string };
+import { parseLink } from '../lib/config';
+import { openLink, openToken } from '../lib/nav';
+import { myTokens, type MyToken } from '../lib/mine';
+import { usePalette } from '../lib/theme';
 
 export default function Home() {
-  const [slug, setSlug] = useState(backend.mode === 'demo' ? 'demo' : '');
-  const [token, setToken] = useState('');
-  const [recent, setRecent] = useState<Recent | null>(null);
-  useEffect(() => { getJSON<Recent>('recent-token').then(setRecent); }, []);
+  const p = usePalette();
+  const [code, setCode] = useState(backend.mode === 'demo' ? 'demo' : '');
+  const [mine, setMine] = useState<MyToken[]>([]);
+  const [bad, setBad] = useState(false);
+  useFocusEffect(useCallback(() => { myTokens().then(setMine); }, []));
+
   const go = () => {
-    const s = slug.trim().toLowerCase();
-    if (!s) return;
-    router.push({ pathname: '/q/[slug]', params: token ? { slug: s, t: token } : { slug: s } });
+    const hit = parseLink(code);
+    if (!hit) { setBad(true); return; }
+    setBad(false);
+    openLink(hit);
   };
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+      <ScrollView contentContainerStyle={[page, { padding: 20, maxWidth: 560 }]}>
         <View style={{ gap: 4 }}>
-          <H1>Wait outside, not in the queue</H1>
-          <Muted>See the live token at your clinic and come in when your number is close.</Muted>
-          {backend.mode === 'demo' && <Muted>Demo mode: data stays on this phone. Use clinic code "demo".</Muted>}
+          <H1>Wait anywhere, not in the line</H1>
+          <Muted>Join the queue at a clinic, lab or shop from your phone, and come back when your turn is near.</Muted>
+          {backend.mode === 'demo' && <Muted>Demo mode: data stays on this phone. Use the code "demo".</Muted>}
         </View>
-        {recent && (
+
+        {mine.length > 0 && (
           <Card>
-            <Muted>Continue tracking</Muted>
-            <Button kind="primary" label={`Token ${recent.token} at ${recent.name}`} onPress={() => router.push({ pathname: '/q/[slug]', params: { slug: recent.slug, t: String(recent.token) } })} />
+            <SectionTitle>Your tokens today</SectionTitle>
+            {mine.map(t => (
+              <Button key={`${t.slug}/${t.code}/${t.number}`} kind="primary" label={`Token ${t.number} · ${t.placeName}${t.queueName && t.queueName !== 'General' ? ' · ' + t.queueName : ''}`}
+                onPress={() => openToken(t.slug, t.code, t.number)} />
+            ))}
           </Card>
         )}
+
         <Card>
-          <Bi en="I'm a patient" te="నేను రోగిని" size={18} />
-          {Platform.OS !== 'web' && <Button kind="primary" label="Scan the clinic's QR code" onPress={() => router.push('/scan')} />}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <Field label="Clinic code" value={slug} onChangeText={setSlug} autoCapitalize="none" autoCorrect={false} placeholder="sai-clinic" />
-            <Field label={`${T.tokenNumber.en} (optional)`} value={token} onChangeText={v => setToken(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} />
-          </View>
-          <Button label="See live token" onPress={go} disabled={!slug.trim()} />
+          <Bi en="Join or track a queue" te="క్యూలో చేరండి లేదా చూడండి" size={18} />
+          {Platform.OS !== 'web' && <Button kind="primary" label="Scan the QR code" onPress={() => router.push('/scan')} />}
+          <Field label="Or type the place code from the poster" value={code} onChangeText={v => { setCode(v); setBad(false); }} autoCapitalize="none" autoCorrect={false} placeholder="sai-clinic" onSubmitEditing={go} />
+          {bad && <Text style={{ color: p.warn }}>Please check the code. It looks like sai-clinic.</Text>}
+          <Button label="Open" onPress={go} disabled={!code.trim()} />
         </Card>
+
         <Card>
-          <Bi en="I work at a clinic" te="నేను క్లినిక్‌లో పనిచేస్తాను" size={18} />
-          <Muted>Issue tokens, call the next patient and run the waiting room display.</Muted>
-          <Button label="Staff sign in" onPress={() => router.push('/staff')} />
+          <Bi en="I run a clinic, lab or shop" te="నాకు క్లినిక్ / ల్యాబ్ / షాప్ ఉంది" size={18} />
+          <Muted>Give tokens, call the next person, print a QR poster and show a waiting room display.</Muted>
+          <Button label="Business sign in" onPress={() => router.push('/staff')} />
         </Card>
+        <Text accessibilityRole="link" onPress={() => router.push('/privacy')} style={{ color: p.mute, textAlign: 'center', paddingVertical: 8 }}>Privacy</Text>
       </ScrollView>
     </Screen>
   );

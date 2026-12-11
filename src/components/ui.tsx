@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 import { LED, usePalette } from '../lib/theme';
 
 export function Screen({ children, style }: { children?: React.ReactNode; style?: ViewStyle }) {
@@ -79,3 +79,43 @@ const s = StyleSheet.create({
   btn: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', flexGrow: 1 },
   led: { backgroundColor: LED.bg, borderRadius: 18, paddingVertical: 16, paddingHorizontal: 20, alignItems: 'center' },
 });
+
+/** Logo, name and address of a place. */
+export function PlaceHeader({ name, address, logoUrl, sub, center }: { name: string; address?: string | null; logoUrl?: string | null; sub?: string; center?: boolean }) {
+  const p = usePalette();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, justifyContent: center ? 'center' : 'flex-start' }}>
+      {logoUrl ? <Image source={{ uri: logoUrl }} style={{ width: 56, height: 56, borderRadius: 12, backgroundColor: '#fff' }} resizeMode="contain" accessibilityIgnoresInvertColors accessibilityLabel={`${name} logo`} /> : null}
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: p.ink }} accessibilityRole="header">{name}</Text>
+        {sub ? <Text style={{ fontSize: 16, fontWeight: '700', color: p.act }}>{sub}</Text> : null}
+        {address ? <Text style={{ color: p.mute, fontSize: 14 }}>{address}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+/** Shown above live data when a refresh failed, so the last known numbers stay visible. */
+export function StaleNotice({ error }: { error: string | null }) {
+  if (!error) return null;
+  return <Notice text={`Can't reach the service right now. Showing the last numbers. ${error}`} />;
+}
+
+/** A small outlined button for lists. */
+export function SmallButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const p = usePalette();
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: p.line, justifyContent: 'center', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}>
+      <Text style={{ color: p.ink, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function SectionTitle({ children }: { children: React.ReactNode }) {
+  const p = usePalette();
+  return <Text style={{ fontSize: 18, fontWeight: '700', color: p.ink }}>{children}</Text>;
+}
+
+/** Centers content and caps its width on tablets and the web. */
+export const page = { padding: 16, gap: 14, maxWidth: 720, width: '100%' as const, alignSelf: 'center' as const };

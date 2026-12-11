@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, issue, callNext, recall, setPause, summariseFor, isNear, waNumber, indiaToday, rollDay } from './queue.ts';
 
-const clinic = { avgMinutes: 8 };
+const clinic = { avgMinutes: 8 }; // a queue's settings
 
 function three() {
   let s = emptyState('2026-12-11');
@@ -71,4 +71,38 @@ test('India date rolls over at midnight IST, not UTC', () => {
   assert.equal(indiaToday(Date.UTC(2026, 11, 10, 18, 29)), '2026-12-10');
   assert.equal(indiaToday(Date.UTC(2026, 11, 10, 18, 31)), '2026-12-11');
   assert.equal(rollDay(three(), '2026-12-12').lastIssued, 0);
+});
+
+test('a waiting person can leave, others cannot', async () => {
+  const { cancel } = await import('./queue.ts');
+  let s = three();
+  [s] = callNext(s, false, 0);
+  let ok: boolean;
+  [s, ok] = cancel(s, 1);
+  assert.equal(ok, false); // already being served
+  [s, ok] = cancel(s, 3);
+  assert.equal(ok, true);
+  assert.equal(s.tokens[2].status, 'cancelled');
+  [s] = callNext(s, false, 1);
+  assert.deepEqual(s.tokens.map(t => t.status), ['done', 'serving', 'cancelled']);
+});
+
+test('self-join follows the queue settings', async () => {
+  const { joinProblem } = await import('./queue.ts');
+  const q = { active: true, selfJoin: true, dailyLimit: 3 };
+  assert.equal(joinProblem(q, emptyState(), 'Ravi'), null);
+  assert.match(joinProblem(q, emptyState(), ' R ')!, /name/);
+  assert.match(joinProblem({ ...q, selfJoin: false }, emptyState(), 'Ravi')!, /desk/);
+  assert.match(joinProblem(q, three(), 'Ravi')!, /taken/);
+  assert.match(joinProblem(q, setPause(emptyState(), true), 'Ravi')!, /paused/);
+});
+
+test('day report counts self-joins', async () => {
+  const { dayStats } = await import('./queue.ts');
+  let s = emptyState('2026-12-11');
+  [s] = issue(s, 'A', '', 'self');
+  [s] = issue(s, 'B');
+  [s] = callNext(s, false, 0);
+  const r = dayStats(s, 'General');
+  assert.equal(r.issued, 2); assert.equal(r.served, 1); assert.equal(r.selfJoined, 1);
 });
