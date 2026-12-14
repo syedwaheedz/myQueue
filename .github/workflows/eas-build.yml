@@ -33,8 +33,15 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     env:
-      # The app's EXPO_PUBLIC_* settings come from the EAS environment that matches the profile (see README)
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      PROFILE: ${{ inputs.profile }}
+      PLATFORM: ${{ inputs.platform }}
+      # Copied to the EAS environment that matches the profile; cloud builds read them from there.
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_WEB_URL: ${{ vars.EXPO_PUBLIC_WEB_URL }}
+      EXPO_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.EXPO_PUBLIC_VAPID_PUBLIC_KEY }}
+      EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,4 +49,28 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx eas-cli@latest build --profile ${{ inputs.profile }} --platform ${{ inputs.platform }} --non-interactive --no-wait
+      - name: Check settings
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Add the secret EXPO_TOKEN (expo.dev > Account settings > Access tokens) in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ] || [ -z "$EXPO_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::warning::EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY is not set, so this build runs in demo mode."
+          fi
+      - run: npm install --global eas-cli@latest
+      # Creates the Expo project on the first run and links it afterwards, so no computer is needed.
+      - run: eas init --non-interactive --force
+      # Points the app at its over-the-air update address (also needs the project ID above).
+      - run: eas update:configure --non-interactive
+      - name: Copy app settings to EAS
+        run: |
+          environment=preview; [ "$PROFILE" = production ] && environment=production
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_WEB_URL EXPO_PUBLIC_VAPID_PUBLIC_KEY EXPO_PUBLIC_SENTRY_DSN; do
+            value="${!name}"
+            [ -n "$value" ] || continue
+            eas env:set --name "$name" --value "$value" --environment "$environment" --visibility plaintext --non-interactive
+          done
+      - run: eas build --profile "$PROFILE" --platform "$PLATFORM" --non-interactive --no-wait
+      - name: Summary
+        run: echo "The build is running on Expo. Open expo.dev on your phone > Projects > myqueue > Builds, and install it from there when it finishes." >> "$GITHUB_STEP_SUMMARY"

@@ -55,37 +55,41 @@ GitHub runs all of these on every push.
 
 ## Going live
 
+Everything below can be done from a phone browser: the database and app builds run on GitHub and Expo, so no computer is needed. GitHub settings live under **Settings > Secrets and variables > Actions** in this repository.
+
 ### 1. Supabase
 
-1. Create a project at supabase.com in the **Mumbai** region, then upgrade it to Pro before real use.
+1. Create a project at supabase.com in the **Mumbai** region. The free plan is enough for a trial (it pauses after a week without use and has no backups); upgrade to Pro before real use. Upgrading keeps the same project and data.
 2. Database > Extensions: turn on **pg_cron** (for the nightly cleanup).
-3. SQL editor: paste and run `supabase/migrations/20261211000000_init.sql`. Or with the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`.
-4. Authentication > Email templates > Magic link: put `{{ .Token }}` in the email so staff receive a 6-digit code.
-5. Authentication > SMTP: add your own email sender. Supabase's built-in sender allows only a few emails an hour.
-6. Copy `.env.example` to `.env` and fill in the project URL and anon key from Project settings > API.
+3. Account > Access tokens: create a token. In GitHub add it as the secret `SUPABASE_ACCESS_TOKEN`. Add the variables `SUPABASE_PROJECT_REF` (the 20 letters in the project's address, `https://<ref>.supabase.co`) and `SUPPORT_EMAIL`.
+4. GitHub > Actions > **Set up database** > Run workflow, with "Make new browser alert keys" ticked the first time. It applies the migrations, deploys the `notify-turn` alert function, saves its secrets and connects queue moves to it. The run's summary shows a public key: add it as the variable `EXPO_PUBLIC_VAPID_PUBLIC_KEY`. Run it again after any database change (leave the box unticked).
+5. Authentication > Emails > Magic link: put `{{ .Token }}` in the email so staff receive a 6-digit code.
+6. Authentication > SMTP: add your own email sender before real use. Supabase's built-in sender allows only a few emails an hour, which is fine for a trial.
+7. Project settings > API: add the project URL and the anon (public) key as the variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 
-### 2. Alerts
+With a computer you can instead run `npx supabase db push`, deploy the function with `npx supabase functions deploy notify-turn --no-verify-jwt`, and set the secrets by hand; the workflow file shows each step.
 
-1. Make a VAPID key pair once: `npx web-push generate-vapid-keys`. The public key goes in `EXPO_PUBLIC_VAPID_PUBLIC_KEY`.
-2. Edge Functions: deploy `notify-turn` (`npx supabase functions deploy notify-turn`, or paste it in the dashboard editor).
-3. Edge Functions > Secrets: `WEBHOOK_SECRET` (a long random value), `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (`mailto:` plus your support email).
-4. Database > Webhooks: on UPDATE of `public.queue_state`, call `notify-turn` with the header `x-webhook-secret` set to the same value.
+### 2. Web page
 
-On iPhones, browser alerts work only after the visitor adds the page to the home screen (iOS 16.4 or later). The page tells them how. Android browsers work straight away.
+Visitors join and follow their token on the web page, and posters and the board point there.
 
-### 3. Web page
+1. At pages.cloudflare.com, create a project from this GitHub repository. Build command `npx expo export --platform web`, output folder `dist`, and the same `EXPO_PUBLIC_*` values as environment variables. Cloudflare Pages serves `index.html` for every path because the build has no `404.html`.
+2. Add the page's address (for example `https://myqueue.pages.dev`) as the variable `EXPO_PUBLIC_WEB_URL`, and redeploy the page once.
 
-`npm run export:web` builds `dist/`. Host it on Vercel, Netlify or Cloudflare Pages with every path rewritten to `index.html`. Its address is `EXPO_PUBLIC_WEB_URL`; posters, the board and WhatsApp links point there.
+Any static host works if it rewrites every path to `index.html` (Vercel and Netlify need a rewrite rule).
 
-### 4. Android and iPhone builds (EAS)
+### 3. Android and iPhone builds (EAS)
 
-1. Make an account at expo.dev, run `npx eas-cli@latest init` to create the project (it fills in `extra.eas.projectId`), then `npx eas-cli@latest update:configure` to switch on over-the-air updates.
-2. Add the `EXPO_PUBLIC_*` values as EAS environment variables for the `preview` and `production` environments (expo.dev > project > Environment variables, or `eas env:create`). Cloud builds read them from there, not from GitHub.
-3. The app ID is `com.syedwaheedz.myqueue`. Change it in `app.json` now if you want another; it can't change after the first store release.
-4. Create an access token on expo.dev and add it to the GitHub repository as the secret `EXPO_TOKEN`.
-5. GitHub > Actions > EAS build > Run workflow. `preview` gives an Android APK to install directly; `production` gives store builds.
-6. iOS signing needs an Apple Developer account, set up once with `eas credentials`.
-7. JavaScript-only fixes: GitHub > Actions > EAS update. Installed apps pick it up on next launch.
+1. Make an account at expo.dev and create an access token (Account settings > Access tokens). Add it in GitHub as the secret `EXPO_TOKEN`.
+2. The app ID is `com.syedwaheedz.myqueue`. Change it in `app.json` now if you want another; it can't change after the first store release.
+3. GitHub > Actions > **EAS build** > Run workflow. `preview` gives an Android APK to install directly; `production` gives store builds. The first run creates the `myqueue` project on Expo and its Android signing key; every run copies the `EXPO_PUBLIC_*` variables to Expo, where cloud builds read them.
+4. Open expo.dev on the phone > myqueue > Builds, and install the APK when it is done.
+5. iOS signing needs an Apple Developer account, set up once with `eas credentials`.
+6. JavaScript-only fixes: GitHub > Actions > EAS update. Installed apps pick it up on next launch.
+
+### 4. App alerts on Android
+
+Browser alerts work without this. Alerts inside the Android app need Firebase Cloud Messaging: make a Firebase project, add an Android app with the ID above, and upload its FCM V1 service account key on expo.dev > myqueue > Credentials. Until then, turning on alerts inside the Android app shows an error; browser alerts still work.
 
 ### 5. Crash reports (optional)
 
