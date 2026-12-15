@@ -1,0 +1,103 @@
+name: Set up database
+
+# Sets up (or updates) the Supabase project from GitHub, so no computer is needed:
+# applies the database migrations, deploys the notify-turn alert function, saves its
+# secrets, and connects queue moves to it. Safe to run again after any database change.
+#
+# Needs, under Settings > Secrets and variables > Actions:
+#   secret   SUPABASE_ACCESS_TOKEN  (supabase.com > Account > Access tokens)
+#   variable SUPABASE_PROJECT_REF   (the 20 letters in your project's address)
+#   variable SUPPORT_EMAIL          (shown to browsers as the sender of alerts)
+#   secret   SUPABASE_DB_PASSWORD   (optional; the CLI uses a temporary login without it)
+
+on:
+  workflow_dispatch:
+    inputs:
+      new_alert_keys:
+        description: Make new browser alert keys (only on the first run, or to replace lost keys)
+        type: boolean
+        default: false
+
+concurrency: setup-database
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+      NEW_ALERT_KEYS: ${{ inputs.new_alert_keys }}
+      SUPABASE_YES: '1'
+      DO_NOT_TRACK: '1'
+      SB: npx --yes supabase@3.6.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check settings
+        run: |
+          missing=""
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing secret SUPABASE_ACCESS_TOKEN,"
+          [[ "$REF" =~ ^[a-z]{20}$ ]] || missing="$missing variable SUPABASE_PROJECT_REF (20 small letters),"
+          [ -n "$SUPPORT_EMAIL" ] || missing="$missing variable SUPPORT_EMAIL,"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these in Settings > Secrets and variables > Actions:${missing%,}"
+            exit 1
+          fi
+
+      - name: Apply database migrations
+        run: |
+          if [ -n "$SUPABASE_DB_PASSWORD" ]; then
+            $SB db push --remote="$REF" --password "$SUPABASE_DB_PASSWORD"
+          else
+            $SB db push --remote="$REF"
+          fi
+
+      - name: Deploy the alert function
+        run: $SB functions deploy notify-turn --remote="$REF" --use-api --no-verify-jwt
+
+      - name: Save the alert secrets
+        run: |
+          umask 077
+          webhook_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$webhook_secret"
+          {
+            echo "WEBHOOK_SECRET=$webhook_secret"
+            echo "VAPID_SUBJECT=mailto:$SUPPORT_EMAIL"
+          } > "$RUNNER_TEMP/secrets.env"
+
+          if [ "$NEW_ALERT_KEYS" = "true" ]; then
+            keys="$(npx --yes web-push@3.6.7 generate-vapid-keys --json)"
+            public_key="$(jq -r .publicKey <<<"$keys")"
+            private_key="$(jq -r .privateKey <<<"$keys")"
+            echo "::add-mask::$private_key"
+            {
+              echo "VAPID_PUBLIC_KEY=$public_key"
+              echo "VAPID_PRIVATE_KEY=$private_key"
+            } >> "$RUNNER_TEMP/secrets.env"
+            {
+              echo "### New browser alert key"
+              echo "Add this as the repository variable **EXPO_PUBLIC_VAPID_PUBLIC_KEY**, then run **EAS build** and publish the web page again. It is a public key, safe to share."
+              echo '```'
+              echo "$public_key"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          $SB secrets set --remote="$REF" --env-file "$RUNNER_TEMP/secrets.env"
+
+          # Queue moves call notify-turn with the same secret (see 20261214000000_alert_webhook.sql).
+          # The runner's temp folder, and these files with it, is wiped when the job ends.
+          jq -rn --arg url "https://$REF.supabase.co/functions/v1/notify-turn" --arg secret "$webhook_secret" -f .github/vault-secrets.jq > "$RUNNER_TEMP/vault.sql"
+          $SB db query --remote="$REF" --file "$RUNNER_TEMP/vault.sql" > /dev/null
+
+      - name: Summary
+        run: |
+          {
+            echo "### Database ready"
+            echo "- Migrations applied, notify-turn deployed, alerts connected."
+            echo "- Still to do once in the Supabase dashboard: Authentication > Emails > Magic link, put {{ .Token }} in the email so staff get a 6-digit code."
+          } >> "$GITHUB_STEP_SUMMARY"

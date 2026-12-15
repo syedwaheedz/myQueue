@@ -29,7 +29,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
-      - run: npx eas-cli@latest update --channel "$CHANNEL" --environment "$CHANNEL" --message "$MESSAGE" --non-interactive
+      - run: npm install --global eas-cli@latest
+      - run: eas init --non-interactive --force
+      # Points the app at its over-the-air update address (also needs the project ID above).
+      - run: eas update:configure --non-interactive
+      - run: eas update --channel "$CHANNEL" --environment "$CHANNEL" --message "$MESSAGE" --non-interactive
         env:
           CHANNEL: ${{ inputs.channel }}
           MESSAGE: ${{ inputs.message }}

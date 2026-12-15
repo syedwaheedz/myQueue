@@ -101,6 +101,33 @@ select pg_temp.ok((select count(*) > 0 from tokens where queue_id = :'q1'), 'ano
 set role authenticated; select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
 select pg_temp.ok(issue_token(:'q1') = 1, 'new day starts at token 1');
 
+-- Alerts: a queue move calls notify-turn once Vault holds its address and secret
+reset role;
+select pg_temp.ok((select count(*) = 1 from pg_trigger where tgname = 'queue_state_alert'), 'alert trigger installed');
+create schema vault;
+create table vault.decrypted_secrets (name text, decrypted_secret text);
+create schema net;
+create table net.calls (url text, body jsonb, headers jsonb);
+create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint
+  language sql as $$ insert into net.calls values (url, body, headers); select 1::bigint $$;
+set role authenticated; select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select issue_token(:'q1');
+reset role;
+select pg_temp.ok((select count(*) = 0 from net.calls), 'no alert call before Vault is set');
+insert into vault.decrypted_secrets values ('myqueue_notify_url', 'https://example.test/functions/v1/notify-turn'), ('myqueue_webhook_secret', 's3cret');
+set role authenticated; select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select issue_token(:'q1');
+reset role;
+select pg_temp.ok((select count(*) = 1 from net.calls
+  where url = 'https://example.test/functions/v1/notify-turn'
+    and headers->>'x-webhook-secret' = 's3cret'
+    and body->'record'->>'queue_id' = :'q1'), 'queue move calls notify-turn with the secret');
+drop function net.http_post(text, jsonb, jsonb, int);
+set role authenticated; select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select pg_temp.ok(issue_token(:'q1') > 0, 'a failed alert call does not block the queue');
+reset role;
+drop schema net cascade; drop schema vault cascade;
+
 -- Account deletion removes places they alone own
 select delete_my_account();
 reset role;
