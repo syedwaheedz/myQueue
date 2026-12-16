@@ -1,0 +1,75 @@
+name: Load test
+
+# Sends pretend clinic traffic to your Supabase project to see how it holds up:
+# desks giving tokens and calling the next person, and many phones and display boards
+# watching each queue live. It makes its own test clinics and a test staff account,
+# and removes them at the end. Run it after "Set up database".
+#
+# Uses the same settings as "Set up database":
+#   secret   SUPABASE_ACCESS_TOKEN
+#   variable SUPABASE_PROJECT_REF
+
+on:
+  workflow_dispatch:
+    inputs:
+      clinics:
+        description: Pretend clinics running at once
+        default: '3'
+      screens:
+        description: Phones and display boards watching each clinic (clinics x screens must stay under 190 on the free plan)
+        default: '45'
+      minutes:
+        description: How long to run, in minutes (1 to 30)
+        default: '10'
+      move_seconds:
+        description: Seconds between desk turns (a token and a call each turn; 10 is about 20 times a busy real desk)
+        default: '10'
+
+concurrency: load-test
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      CLINICS: ${{ inputs.clinics }}
+      SCREENS: ${{ inputs.screens }}
+      MINUTES: ${{ inputs.minutes }}
+      MOVE_SECONDS: ${{ inputs.move_seconds }}
+    steps:
+      - name: Check settings
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::Add the SUPABASE_ACCESS_TOKEN secret first (see the README, Going live, step 1)."; exit 1
+          fi
+          if ! printf '%s' "$REF" | grep -Eq '^[a-z]{20}$'; then
+            echo "::error::Set the SUPABASE_PROJECT_REF variable to the 20 letters in your project's address."; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Run the load test
+        run: |
+          keys=$(curl -sSf -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true") || {
+            echo "::error::Could not read the project's API keys. Check the access token and project ref."; exit 1; }
+          SUPABASE_ANON_KEY=$(printf '%s' "$keys" | jq -r '
+            first(.[] | select(.type == "publishable" and .api_key != null) | .api_key)
+            // first(.[] | select(.name == "anon" and .api_key != null) | .api_key) // empty')
+          SUPABASE_SERVICE_KEY=$(printf '%s' "$keys" | jq -r '
+            first(.[] | select(.type == "secret" and .api_key != null) | .api_key)
+            // first(.[] | select(.name == "service_role" and .api_key != null) | .api_key) // empty')
+          if [ -z "$SUPABASE_ANON_KEY" ] || [ -z "$SUPABASE_SERVICE_KEY" ]; then
+            echo "::error::The project's public and secret API keys were not found."; exit 1
+          fi
+          echo "::add-mask::$SUPABASE_ANON_KEY"
+          echo "::add-mask::$SUPABASE_SERVICE_KEY"
+          export SUPABASE_ANON_KEY SUPABASE_SERVICE_KEY SUPABASE_URL="https://$REF.supabase.co"
+          node loadtest/run.mjs
