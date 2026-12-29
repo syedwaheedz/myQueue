@@ -106,3 +106,20 @@ test('day report counts self-joins', async () => {
   const r = dayStats(s, 'General');
   assert.equal(r.issued, 2); assert.equal(r.served, 1); assert.equal(r.selfJoined, 1);
 });
+
+test('confirm and bring back a lapsed token', async () => {
+  const { confirmToken, formatDay } = await import('./queue.ts');
+  let s = emptyState('2026-12-29');
+  [s] = issue(s, 'A'); [s] = issue(s, 'B'); [s] = issue(s, 'C');
+  [s] = callNext(s); // 1 inside
+  let ok: boolean;
+  [s, ok] = confirmToken(s, 2);
+  assert.ok(ok);
+  assert.equal(s.tokens.find(t => t.number === 2)!.confirm, 'confirmed');
+  s = { ...s, tokens: s.tokens.map(t => (t.number === 2 ? { ...t, status: 'lapsed' as const } : t)) };
+  assert.equal(summariseFor(s, clinic, 3).ahead, 1, 'a lapsed token does not count as ahead');
+  s = recall(s, 2);
+  const [, n] = callNext(s);
+  assert.equal(n, 2, 'a token brought back goes in right after the person inside');
+  assert.equal(formatDay('2026-12-29'), 'Tue 29 Dec 2026');
+});

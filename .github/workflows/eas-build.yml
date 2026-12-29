@@ -42,6 +42,7 @@ jobs:
       EXPO_PUBLIC_WEB_URL: ${{ vars.EXPO_PUBLIC_WEB_URL }}
       EXPO_PUBLIC_VAPID_PUBLIC_KEY: ${{ vars.EXPO_PUBLIC_VAPID_PUBLIC_KEY }}
       EXPO_PUBLIC_SENTRY_DSN: ${{ vars.EXPO_PUBLIC_SENTRY_DSN }}
+      EXPO_PUBLIC_WHATSAPP_NUMBER: ${{ vars.EXPO_PUBLIC_WHATSAPP_NUMBER }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,7 +67,7 @@ jobs:
       - name: Copy app settings to EAS
         run: |
           environment=preview; [ "$PROFILE" = production ] && environment=production
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_WEB_URL EXPO_PUBLIC_VAPID_PUBLIC_KEY EXPO_PUBLIC_SENTRY_DSN; do
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY EXPO_PUBLIC_WEB_URL EXPO_PUBLIC_VAPID_PUBLIC_KEY EXPO_PUBLIC_SENTRY_DSN EXPO_PUBLIC_WHATSAPP_NUMBER; do
             value="${!name}"
             [ -n "$value" ] || continue
             eas env:set --name "$name" --value "$value" --environment "$environment" --visibility plaintext --non-interactive

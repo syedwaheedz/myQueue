@@ -1,13 +1,14 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Bi, Button, Card, Muted, Notice, PlaceHeader, Screen, page } from '../../components/ui';
 import { usePlace, useQueueState } from '../../lib/useQueue';
 import { summarise, type Place, type Queue } from '../../lib/queue';
 import { T } from '../../lib/i18n';
+import { whatsappBookLink } from '../../lib/config';
 import { LED, usePalette } from '../../lib/theme';
 
-function QueueCard({ place, queue }: { place: Place; queue: Queue }) {
+function QueueCard({ place, queue, day }: { place: Place; queue: Queue; day?: string }) {
   const p = usePalette();
   const { state } = useQueueState(queue, false);
   const m = state ? summarise(state, queue) : null;
@@ -25,15 +26,16 @@ function QueueCard({ place, queue }: { place: Place; queue: Queue }) {
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        {queue.selfJoin && <Button kind="primary" label={T.join.en} onPress={() => router.push({ pathname: '/j/[slug]/[code]', params: { slug: place.slug, code: queue.code } })} />}
+        {queue.selfJoin && (!queue.dailyQr || day) && <Button kind="primary" label={T.join.en} onPress={() => router.push({ pathname: '/j/[slug]/[code]', params: day ? { slug: place.slug, code: queue.code, k: day } : { slug: place.slug, code: queue.code } })} />}
         <Button label="I have a token" onPress={() => router.push({ pathname: '/q/[slug]/[code]', params: { slug: place.slug, code: queue.code } })} />
       </View>
+      {queue.selfJoin && queue.dailyQr && !day && <Muted style={{ fontSize: 13 }}>{T.scanToday.en} · {T.scanToday.te}</Muted>}
     </Card>
   );
 }
 
 export default function PlacePage() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const { slug, k } = useLocalSearchParams<{ slug: string; k?: string }>();
   const { place, queues, error } = usePlace(slug);
   if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
   if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
@@ -44,7 +46,8 @@ export default function PlacePage() {
       <ScrollView contentContainerStyle={[page, { maxWidth: 560 }]}>
         <PlaceHeader name={place.name} address={place.address} logoUrl={place.logoUrl} />
         <Bi en="Pick your queue" te="మీ క్యూను ఎంచుకోండి" size={16} />
-        {open.length ? open.map(q => <QueueCard key={q.id} place={place} queue={q} />) : <Notice text="No queue is open here right now." />}
+        {open.length ? open.map(q => <QueueCard key={q.id} place={place} queue={q} day={k} />) : <Notice text="No queue is open here right now." />}
+        {open.some(q => q.remoteBooking) && whatsappBookLink(place.slug) ? <Button label={`${T.bookWa.en} · ${T.bookWa.te}`} onPress={() => Linking.openURL(whatsappBookLink(place.slug))} /> : null}
         <Muted>{T.wait.en}</Muted>
       </ScrollView>
     </Screen>

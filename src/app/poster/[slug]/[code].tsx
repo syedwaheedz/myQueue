@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, Share, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Print from 'expo-print';
@@ -6,7 +6,9 @@ import * as Sharing from 'expo-sharing';
 import { Button, Card, Muted, Notice, PlaceHeader, Screen, page } from '../../../components/ui';
 import { QrCode } from '../../../components/QrCode';
 import { usePlace } from '../../../lib/useQueue';
-import { joinLink, queueLink } from '../../../lib/config';
+import { joinLink, queueLink, whatsappBookLink } from '../../../lib/config';
+import { backend, type DayCode } from '../../../lib/backend';
+import { formatDay } from '../../../lib/queue';
 import { posterHtml } from '../../../lib/poster';
 import { T } from '../../../lib/i18n';
 import { notify } from '../../../lib/confirm';
@@ -26,18 +28,32 @@ function printOnWeb(html: string) {
 
 export default function Poster() {
   const p = usePalette();
-  const { slug, code } = useLocalSearchParams<{ slug: string; code: string }>();
+  const { slug, code, kind } = useLocalSearchParams<{ slug: string; code: string; kind?: string }>();
   const { place, queues, error } = usePlace(slug);
   const queue = queues.find(q => q.code === code) ?? null;
   const [busy, setBusy] = useState(false);
-  const link = place && queue ? (queue.selfJoin ? joinLink(place.slug, queue.code) : queueLink(place.slug, queue.code)) : '';
-  const html = useMemo(() => place && queue ? posterHtml({
+  const wa = kind === 'wa';
+  const daily = !wa && !!queue?.selfJoin && !!queue?.dailyQr;
+  const [day, setDay] = useState<DayCode | null>(null);
+  const [dayError, setDayError] = useState<string | null>(null);
+  useEffect(() => {
+    if (daily && place) backend.todayCode(place).then(setDay).catch(e => setDayError(e instanceof Error ? e.message : "Could not get today's code."));
+  }, [daily, place]);
+  const link = !place || !queue ? ''
+    : wa ? whatsappBookLink(place.slug)
+    : daily ? (day ? joinLink(place.slug, queue.code, day.code) : '')
+    : queue.selfJoin ? joinLink(place.slug, queue.code) : queueLink(place.slug, queue.code);
+  const html = useMemo(() => place && queue && link ? posterHtml({
     placeName: place.name, queueName: queue.name, address: place.address, logoUrl: place.logoUrl, link, selfJoin: queue.selfJoin,
-  }) : '', [place, queue, link]);
+    validDay: daily && day ? formatDay(day.day) : null, kind: wa ? 'wa' : 'queue',
+  }) : '', [place, queue, link, daily, day, wa]);
 
   if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
   if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
   if (!queue) return <Screen style={{ padding: 20 }}><Notice text="This queue was not found." /></Screen>;
+  if (dayError) return <Screen style={{ padding: 20 }}><Notice text={`${dayError} Today's QR can be printed by this place's staff only.`} /></Screen>;
+  if (wa && !link) return <Screen style={{ padding: 20 }}><Notice text="No WhatsApp number is set for this app yet." /></Screen>;
+  if (!link) return <Screen style={{ padding: 20 }}><Muted>Loading today's QR…</Muted></Screen>;
 
   const print = async () => {
     if (Platform.OS === 'web') { printOnWeb(html); return; }
@@ -54,7 +70,7 @@ export default function Poster() {
     } catch (e) { notify('Could not make the PDF', e instanceof Error ? e.message : 'Please try again.'); }
     setBusy(false);
   };
-  const head = queue.selfJoin ? T.scanJoin : T.scan;
+  const head = wa ? T.bookWa : queue.selfJoin ? T.scanJoin : T.scan;
 
   return (
     <Screen>
@@ -69,13 +85,15 @@ export default function Poster() {
           )}
           <Text style={{ fontSize: 24, fontWeight: '800', color: p.ink, textAlign: 'center' }}>{head.en}</Text>
           <Text style={{ fontSize: 16, color: p.mute, textAlign: 'center' }}>{head.te}</Text>
+          {daily && day && <Text style={{ color: '#c62828', fontWeight: '800', fontSize: 18, textAlign: 'center' }}>{T.todayOnly.en}: {formatDay(day.day)}</Text>}
           <QrCode value={link} size={240} />
           {place.address ? <Text style={{ color: p.mute, textAlign: 'center' }}>{place.address}</Text> : null}
         </Card>
         <Muted>This preview is smaller than the printed A4 page, which also has three short steps for visitors.</Muted>
         <Button kind="primary" label="Print A4 poster" busy={busy} onPress={print} />
         {Platform.OS !== 'web' && <Button label="Save as PDF" busy={busy} onPress={savePdf} />}
-        <Button label="Share the link" onPress={() => Share.share({ message: link })} />
+        {!daily && <Button label="Share the link" onPress={() => Share.share({ message: link })} />}
+        {daily && <Muted>Print a new sheet every morning. This one stops working at midnight.</Muted>}
         {!queue.selfJoin && <Muted>Scan to join is off for this queue, so the poster lets people track a token the desk gave them.</Muted>}
       </ScrollView>
     </Screen>

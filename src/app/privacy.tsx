@@ -11,11 +11,12 @@ export default function Privacy() {
     <Screen>
       <ScrollView contentContainerStyle={[page, { maxWidth: 640, padding: 20 }]}>
         <H1>Privacy</H1>
-        <Muted>Last updated 11 December 2026</Muted>
+        <Muted>Last updated 29 December 2026</Muted>
         <SectionTitle>Visitors</SectionTitle>
         <P>When you join a queue we keep the name and mobile number you type, your token number, and the time. Only the staff of that place can see your name and number, to call you in. They are cleared after the end of each day. Token numbers and times are kept for up to 90 days, without names, for the place's visit report.</P>
         <P>To stop one phone from taking many tokens, we keep a random code made on your phone and the internet address you joined from, for that day only.</P>
-        <P>If you turn on alerts, we keep your phone's or browser's alert address until the end of the day, only to tell you when your turn is near.</P>
+        <P>If you turn on alerts, we keep your phone's or browser's alert address until the end of the day, only to tell you when your turn is near and to ask you to confirm you are coming.</P>
+        <P>If you book on WhatsApp, we keep your WhatsApp number and the patient's name for that day, to book the token, send you its alerts and answer your messages. Messages pass through WhatsApp, run by Meta, under WhatsApp's own terms. The booking conversation is deleted within a day.</P>
         <SectionTitle>Businesses and staff</SectionTitle>
         <P>Staff sign in with an email address. We keep that email, the places you work at, and your role. You can delete your account from the app at any time, which also deletes places where you are the only owner.</P>
         <SectionTitle>What we don't do</SectionTitle>

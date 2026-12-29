@@ -23,4 +23,13 @@ export const T = {
   phoneOptional: { en: 'Mobile number (optional)', te: 'మొబైల్ నంబర్ (ఐచ్ఛికం)' },
   leave: { en: 'Leave the queue', te: 'క్యూ నుండి తప్పుకోండి' },
   askDesk: { en: 'Please ask at the desk for a token.', te: 'దయచేసి రిసెప్షన్‌లో టోకెన్ అడగండి.' },
+  todayOnly: { en: 'Valid today only', te: 'ఈ రోజు మాత్రమే చెల్లుతుంది' },
+  scanToday: { en: "Scan today's QR code at the clinic to join", te: 'క్యూలో చేరడానికి క్లినిక్‌లో ఈ రోజు QR కోడ్ స్కాన్ చేయండి' },
+  bookWa: { en: 'Book from home on WhatsApp', te: 'ఇంటి నుండే వాట్సాప్‌లో బుక్ చేయండి' },
+  homeBooking: { en: 'Home booking', te: 'ఇంటి నుండి బుకింగ్' },
+  confirmAsk: { en: 'Your turn is close. Please confirm you are coming.', te: 'మీ వంతు దగ్గరలో ఉంది. మీరు వస్తున్నారని దయచేసి నిర్ధారించండి.' },
+  coming: { en: "I'm coming", te: 'నేను వస్తున్నాను' },
+  confirmed: { en: 'Thank you for confirming. Please stay near the clinic.', te: 'నిర్ధారించినందుకు ధన్యవాదాలు. దయచేసి క్లినిక్ దగ్గరలో ఉండండి.' },
+  lapsed: { en: 'Your token was cancelled because it was not confirmed.', te: 'నిర్ధారించనందున మీ టోకెన్ రద్దయింది.' },
+  backOn: { en: 'Turn my token back on', te: 'నా టోకెన్‌ను మళ్లీ ప్రారంభించండి' },
 };

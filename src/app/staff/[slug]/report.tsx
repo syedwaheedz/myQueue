@@ -24,16 +24,16 @@ export default function Report() {
   }, [place, days]);
 
   const total = useMemo(() => (rows ?? []).reduce((a, r) => ({
-    issued: a.issued + r.issued, served: a.served + r.served, skipped: a.skipped + r.skipped, self: a.self + r.selfJoined,
-  }), { issued: 0, served: 0, skipped: 0, self: 0 }), [rows]);
+    issued: a.issued + r.issued, served: a.served + r.served, skipped: a.skipped + r.skipped, self: a.self + r.selfJoined, home: a.home + r.homeBooked,
+  }), { issued: 0, served: 0, skipped: 0, self: 0, home: 0 }), [rows]);
   const waits = (rows ?? []).filter(r => r.avgWaitMinutes != null);
   const avgWait = waits.length ? Math.round(waits.reduce((a, r) => a + (r.avgWaitMinutes ?? 0), 0) / waits.length) : null;
 
   if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
   if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
 
-  const csv = () => ['day,queue,tokens,served,not here,joined by QR,avg wait (min)',
-    ...(rows ?? []).map(r => [r.day, `"${r.queueName.replace(/"/g, "'")}"`, r.issued, r.served, r.skipped, r.selfJoined, r.avgWaitMinutes ?? ''].join(','))].join('\n');
+  const csv = () => ['day,queue,tokens,served,not here,joined by QR,booked from home,avg wait (min)',
+    ...(rows ?? []).map(r => [r.day, `"${r.queueName.replace(/"/g, "'")}"`, r.issued, r.served, r.skipped, r.selfJoined, r.homeBooked, r.avgWaitMinutes ?? ''].join(','))].join('\n');
   const Stat = ({ label, value }: { label: string; value: string | number }) => (
     <Card style={{ flexGrow: 1, flexBasis: 140 }}><Muted>{label}</Muted><Text style={{ fontSize: 30, fontWeight: '800', color: p.ink }}>{value}</Text></Card>
   );
@@ -58,6 +58,7 @@ export default function Report() {
               <Stat label="Tokens" value={total.issued} />
               <Stat label="Served" value={total.served} />
               <Stat label="Joined by QR" value={total.issued ? `${Math.round((100 * total.self) / total.issued)}%` : '–'} />
+              {total.home > 0 && <Stat label="Booked from home" value={total.home} />}
               <Stat label="Average wait" value={avgWait != null ? `${avgWait} min` : '–'} />
             </View>
             <Card>
@@ -67,7 +68,7 @@ export default function Report() {
                 <View key={`${r.day}-${r.queueName}`} style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: p.line, paddingVertical: 8, gap: 8 }}>
                   <Text style={{ width: 92, color: p.ink, fontWeight: '600' }}>{r.day.slice(5)}</Text>
                   <Text style={{ flex: 1, color: p.mute }} numberOfLines={1}>{r.queueName}</Text>
-                  <Text style={{ color: p.ink }}>{r.served}/{r.issued}{r.skipped ? ` · ${r.skipped} not here` : ''}{r.avgWaitMinutes != null ? ` · ${Math.round(r.avgWaitMinutes)}m` : ''}</Text>
+                  <Text style={{ color: p.ink }}>{r.served}/{r.issued}{r.skipped ? ` · ${r.skipped} not here` : ''}{r.homeBooked ? ` · ${r.homeBooked} home` : ''}{r.avgWaitMinutes != null ? ` · ${Math.round(r.avgWaitMinutes)}m` : ''}</Text>
                 </View>
               ))}
             </Card>

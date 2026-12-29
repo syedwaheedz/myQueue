@@ -197,7 +197,8 @@ async function main() {
       const q = await desk.from('queues').select('id').eq('place_id', placeId).single();
       if (q.error) throw new Error(`Could not read test clinic ${c}: ${q.error.message}`);
       await timed('Start the day', () => desk.rpc('start_day', { p_queue: q.data.id }));
-      report.clinics.push({ n: c, slug, placeId, queueId: q.data.id, sent: new Map(), heard: new Map(), inflight: null, moves: 0 });
+      const day = await desk.rpc('today_join_code', { p_place: placeId }); // the daily QR's code
+      report.clinics.push({ n: c, slug, placeId, queueId: q.data.id, dayCode: day.data?.code ?? null, sent: new Map(), heard: new Map(), inflight: null, moves: 0 });
     }
 
     // A few people waiting before the screens open
@@ -225,7 +226,7 @@ async function main() {
       const phone = createClient(URL, ANON, opts);
       for (let i = 0; i < 3; i++) {
         await timed('Join by scanning (phone)', () => phone.rpc('join_queue', {
-          p_queue: clinic.queueId, p_name: `Scan test ${i + 1}`, p_phone: null, p_device: `loadtest-${randomBytes(8).toString('hex')}`,
+          p_queue: clinic.queueId, p_name: `Scan test ${i + 1}`, p_phone: null, p_device: `loadtest-${randomBytes(8).toString('hex')}`, p_code: clinic.dayCode,
         }));
       }
     }

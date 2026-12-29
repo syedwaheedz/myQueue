@@ -14,14 +14,23 @@ export function qrSvg(value: string, cell = 10): string {
 export interface PosterInput {
   placeName: string; queueName: string; address: string | null; logoUrl: string | null;
   link: string; selfJoin: boolean;
+  /** Set for a daily QR sheet: the date it works on, printed in large type. */
+  validDay?: string | null;
+  /** 'wa': a poster for booking from home on WhatsApp. */
+  kind?: 'queue' | 'wa';
 }
 
 export function posterHtml(i: PosterInput): string {
-  const head = i.selfJoin ? T.scanJoin : T.scan;
+  const wa = i.kind === 'wa';
+  const head = wa ? T.bookWa : i.selfJoin ? T.scanJoin : T.scan;
   const section = i.queueName && i.queueName !== 'General' ? `<div class="band">${esc(i.queueName)}</div>` : '';
-  const steps = i.selfJoin
-    ? ['Scan the code with your phone camera', 'Type your name and tap Get my token', 'Wait anywhere. Come back when your phone alerts you']
+  const steps = wa
+    ? ['Scan the code to open WhatsApp', 'Send the message, pick the section and send the patient\'s name', 'Come when WhatsApp asks you to confirm']
+    : i.selfJoin
+    ? ['Scan the code with your phone camera', 'Type your name and tap Get my token', 'Wait anywhere. Confirm when your phone asks, then come back']
     : ['Scan the code with your phone camera', 'Type the token number the desk gave you', 'Wait anywhere and watch the live number'];
+  const valid = i.validDay
+    ? `<div class="valid">${esc(T.todayOnly.en)}: ${esc(i.validDay)}<span>${esc(T.todayOnly.te)}</span></div>` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(i.placeName)} poster</title>
 <style>
@@ -40,16 +49,19 @@ export function posterHtml(i: PosterInput): string {
   .noapp { font-size: 12pt; color: #444; margin-top: 3mm; }
   .addr { margin-top: auto; font-size: 13pt; color: #333; }
   .by { font-size: 9pt; color: #888; margin-top: 2mm; }
+  .valid { margin-top: 3mm; border: 1.2mm solid #c62828; color: #c62828; border-radius: 3mm; padding: 2mm 6mm; font-size: 20pt; font-weight: 800; }
+  .valid span { display: block; font-size: 13pt; font-weight: 600; }
 </style></head><body><div class="page">
   ${i.logoUrl ? `<img class="logo" src="${esc(i.logoUrl)}" alt="">` : ''}
   <h1>${esc(i.placeName)}</h1>
   ${section}
   <div class="scan">${esc(head.en)}</div>
   <div class="te">${esc(head.te)}</div>
+  ${valid}
   <div class="qr">${qrSvg(i.link)}</div>
   <ol>${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-  <div class="noapp">${esc(T.noApp.en)} · ${esc(T.noApp.te)}</div>
+  ${wa ? '' : `<div class="noapp">${esc(T.noApp.en)} · ${esc(T.noApp.te)}</div>`}
   ${i.address ? `<div class="addr">${esc(i.address)}</div>` : ''}
-  <div class="by">${esc(i.link.replace(/^https?:\/\//, ''))} · myQueue</div>
+  <div class="by">${wa ? 'WhatsApp' : esc(i.link.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))} · myQueue</div>
 </div></body></html>`;
 }
