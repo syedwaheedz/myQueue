@@ -51,7 +51,7 @@ npm run export:web                # web build
 PGHOST=... PGUSER=postgres bash supabase/tests/run.sh   # database (needs an empty Postgres 15+ database)
 ```
 
-GitHub runs all of these on every push.
+GitHub runs all of these on every push. `loadtest/run.mjs` is run by hand against a live project (see Going live, step 1).
 
 ## Going live
 
@@ -68,6 +68,8 @@ Everything below can be done from a phone browser: the database and app builds r
 7. Project settings > API: add the project URL and the anon (public) key as the variables `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 
 With a computer you can instead run `npx supabase db push`, deploy the function with `npx supabase functions deploy notify-turn --no-verify-jwt`, and set the secrets by hand; the workflow file shows each step.
+
+**Load test (optional).** GitHub > Actions > **Load test** > Run workflow sends pretend clinic traffic to the project: by default 3 clinics, each with a desk giving a token and calling the next person every 10 seconds (about 20 times a busy real desk) and 45 phones and display boards watching live, for 10 minutes. The run's summary shows how fast each step was and how many screens heard each change. It makes its own test clinics and a test staff account (`loadtest-…@example.com`) and removes them at the end; running it again also removes anything a cancelled run left. Keep clinics x screens under 190 on the free plan, which allows 200 live connections. Each default run uses roughly 150 MB of the free plan's 5 GB monthly data.
 
 ### 2. Web page
 
