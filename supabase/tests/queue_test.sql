@@ -20,6 +20,8 @@ select id as q1 from queues where place_id = :'pid' \gset
 select pg_temp.ok((select count(*) = 1 from queues where place_id = :'pid'), 'new place has one queue');
 select save_queue(:'pid', null, 'lab', 'Lab counter', 5, true, 3, true) as q2 \gset
 select pg_temp.ok((select count(*) = 2 from queues where place_id = :'pid'), 'owner added a second queue');
+-- These checks predate the daily QR (tested in daily_qr_test.sql), so it is off here
+select set_queue_options(:'q1', false, false, null, 0, 5), set_queue_options(:'q2', false, false, null, 0, 5);
 select pg_temp.ok(add_staff_by_email(:'pid', 'desk@x.com'), 'owner added desk staff');
 select pg_temp.ok(not add_staff_by_email(:'pid', 'nobody@x.com'), 'unknown email is not added');
 select pg_temp.ok((select count(*) = 2 from list_staff(:'pid')), 'owner lists 2 staff');

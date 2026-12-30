@@ -1,11 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { QrCode } from '../../components/QrCode';
 import { usePlace, useQueueState } from '../../lib/useQueue';
-import { summarise, type Queue } from '../../lib/queue';
-import { joinLink, placeLink } from '../../lib/config';
+import { formatDay, indiaToday, summarise, type Queue } from '../../lib/queue';
+import { joinLink, placeDayLink, placeLink } from '../../lib/config';
+import { backend, type DayCode } from '../../lib/backend';
 import { LED } from '../../lib/theme';
 import { T } from '../../lib/i18n';
 
@@ -30,12 +31,28 @@ function Tile({ queue, size, showName }: { queue: Queue; size: number; showName:
   );
 }
 
+/** Today's join code for the board, read with the board key and fetched again after midnight. */
+function useBoardCode(slug: string | undefined, key: string | undefined) {
+  const [code, setCode] = useState<DayCode | null>(null);
+  useEffect(() => {
+    if (!slug || !key) return;
+    let alive = true;
+    const load = () => backend.boardCode(slug, key).then(c => { if (alive) setCode(c); }).catch(() => { /* keep the last code; retried below */ });
+    load();
+    // Every 5 minutes, so a new day (or a new code made at the desk) shows soon after
+    const timer = setInterval(load, 5 * 60_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [slug, key]);
+  return code && code.day === indiaToday() ? code : null;
+}
+
 /** Waiting-room display for a TV, tablet or old phone. Shows every open queue. Keeps the screen on. */
 export default function Board() {
   useKeepAwake();
-  const { slug, q } = useLocalSearchParams<{ slug: string; q?: string }>();
+  const { slug, q, b } = useLocalSearchParams<{ slug: string; q?: string; b?: string }>();
   const { place, queues, error } = usePlace(slug);
   const { width, height } = useWindowDimensions();
+  const today = useBoardCode(slug, b);
   if (error || !place) {
     return <View style={{ flex: 1, backgroundColor: LED.bg, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: LED.label, fontSize: 20 }}>{error ?? 'Loading…'}</Text></View>;
   }
@@ -44,7 +61,13 @@ export default function Board() {
   const cols = shown.length <= 1 ? 1 : width > height ? Math.min(3, shown.length) : 1;
   const rows = Math.ceil(shown.length / cols) || 1;
   const size = Math.min((width / cols) * 0.42, (height / rows) * 0.42);
-  const qrValue = shown.length === 1 && shown[0].selfJoin ? joinLink(place.slug, shown[0].code) : placeLink(place.slug);
+  const joinable = shown.filter(x => x.selfJoin);
+  const daily = joinable.some(x => x.dailyQr);
+  // A daily QR needs today's code; without the board key the board shows how to fix that instead
+  const qrValue = daily && !today ? null
+    : joinable.length === 1 ? joinLink(place.slug, joinable[0].code, joinable[0].dailyQr ? today?.code : null)
+    : daily ? placeDayLink(place.slug, today?.code) : placeLink(place.slug);
+  const qrSize = Math.max(110, Math.min(200, width * 0.13));
   return (
     <View style={{ flex: 1, backgroundColor: LED.bg, padding: 20, gap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -60,8 +83,10 @@ export default function Board() {
         <View style={{ flexShrink: 1 }}>
           <Text style={{ color: LED.label, fontSize: Math.max(16, width * 0.018), fontWeight: '700' }}>{T.scanJoin.en}</Text>
           <Text style={{ color: LED.label, fontSize: Math.max(14, width * 0.016), opacity: 0.8 }}>{T.scanJoin.te}</Text>
+          {daily && today ? <Text style={{ color: '#ffb347', fontSize: Math.max(14, width * 0.015), marginTop: 6 }}>{T.todayOnly.en} · {T.todayOnly.te} · {formatDay(today.day)}</Text> : null}
+          {daily && !today ? <Text style={{ color: '#ffb347', fontSize: Math.max(14, width * 0.015), marginTop: 6 }}>To show today's QR here, open the display board from the desk screen of the myQueue app.</Text> : null}
         </View>
-        <QrCode value={qrValue} size={Math.max(110, Math.min(180, width * 0.12))} />
+        {qrValue ? <QrCode value={qrValue} size={qrSize} /> : null}
       </View>
     </View>
   );

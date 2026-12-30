@@ -2,9 +2,12 @@
 
 A live token queue for clinics, labs, shops and offices, on Android, iPhone and the web, built with Expo (React Native) and Supabase.
 
-- **Visitors (no app needed):** scan the poster, type a name, get a token, and wait anywhere. The page shows the number being served, how many are ahead and a rough wait. Free alerts arrive when 2 people are ahead and when it is their turn, in the app or in the browser. They can leave the queue with one tap.
+- **Visitors (no app needed):** scan today's QR (on the display board or the sheet on the notice board), type a name, get a token, and wait anywhere. The page shows the number being served, how many are ahead and a rough wait. They can leave the queue with one tap.
+- **Daily QR:** the join QR changes every day at midnight (India time), so a photo or printout from another day stops working. The board shows today's QR by itself; staff print a fresh sheet each morning for the notice board, so people can join even when the screen is off. If today's QR gets shared outside, staff can make a new one at once.
+- **Book from home on WhatsApp:** patients send BOOK and the clinic code (the clinic's WhatsApp link types it for them), pick a section, send the patient's name and tap Book token. Staff can also add a home booking for a patient who phones. Everyone is called in token order.
+- **Confirm or lose the turn:** when a person with alerts on (app, browser or WhatsApp) is 3 places away, they are asked to confirm they are coming. No answer in 5 minutes: one reminder. No answer 5 minutes later: the token is cancelled and skipped. They can turn it back on from the alert, the token page or WhatsApp, and then go in right after the person inside. Both numbers can be changed per queue. Tokens with no alerts are never cancelled.
 - **Front desk (app or web):** give tokens at the desk too, Next, Not here (skip), Recall, Pause with a message, send the tracking link on WhatsApp. One tab per queue.
-- **Owners:** several queues per place (a doctor, a counter, "Men's section"), each with its own A4 poster (logo, name, section, address, QR). Turn scan-to-join on or off, set a daily token limit, add staff by email, see a visit report for 7, 14 or 30 days.
+- **Owners:** several queues per place (a doctor, a counter, "Men's section"), each with its own A4 sheet (logo, name, section, address, QR, and the date for the daily QR). Turn scan-to-join, the daily QR, WhatsApp booking and confirm alerts on or off, set daily limits, add staff by email, see a visit report for 7, 14 or 30 days.
 - **Display board:** big red LED-style numbers for every open queue on a TV, tablet or old phone. Keeps the screen on.
 - Labels in English with Telugu underneath (`src/lib/i18n.ts`). Check the Telugu wording with local staff before printing.
 
@@ -18,7 +21,7 @@ Why Supabase: the app needs live updates to every waiting phone, sign-in, file s
 
 **Rough capacity on Pro:** a busy clinic gives about 150 tokens a day. Each token row is well under 1 KB, so 100 places for a year stays under 1 GB. The limit to watch first is 500 live connections: each open visitor page or board holds one while it is on screen.
 
-Browser and app alerts cost nothing. WhatsApp or SMS alerts are not built in; WhatsApp Business messages are charged per message by Meta.
+Browser and app alerts cost nothing. WhatsApp booking and its alerts are replies inside a chat the patient started, which Meta counts as service messages: since 1 October 2026 each business number gets 1,000 free service messages a month, then Meta charges per message (rates on Meta's pricing page). A booking uses about 4 messages and the alerts about 3 more.
 
 ## Project layout
 
@@ -28,8 +31,9 @@ Browser and app alerts cost nothing. WhatsApp or SMS alerts are not built in; Wh
 | `src/lib/queue.ts` | Queue rules and wait maths, shared by every screen; tests in `queue.test.ts` |
 | `src/lib/backend.ts` | Data layer: demo mode (on the device) or Supabase |
 | `supabase/migrations/` | Tables, row-level security, queue functions, abuse limits, nightly cleanup, logo storage |
-| `supabase/tests/` | 46 database checks (`run.sh`) |
-| `supabase/functions/notify-turn/` | Sends app and browser alerts |
+| `supabase/tests/` | Database checks (`run.sh`) |
+| `supabase/functions/notify-turn/` | Sends app, browser and WhatsApp alerts, including confirm requests |
+| `supabase/functions/whatsapp/` | WhatsApp booking bot (`bot.ts`, tested in `bot.test.ts`) and Meta webhook (`index.ts`) |
 | `public/sw.js` | Service worker that shows browser alerts |
 | `.github/workflows/` | Checks on every push, app builds, over-the-air updates |
 
@@ -60,7 +64,7 @@ Everything below can be done from a phone browser: the database and app builds r
 ### 1. Supabase
 
 1. Create a project at supabase.com in the **Mumbai** region. The free plan is enough for a trial (it pauses after a week without use and has no backups); upgrade to Pro before real use. Upgrading keeps the same project and data.
-2. Database > Extensions: turn on **pg_cron** (for the nightly cleanup).
+2. Database > Extensions: turn on **pg_cron** (for the nightly cleanup and the every-minute confirm reminders) and **pg_net** (for alerts).
 3. Account > Access tokens: create a token. In GitHub add it as the secret `SUPABASE_ACCESS_TOKEN`. Add the variables `SUPABASE_PROJECT_REF` (the 20 letters in the project's address, `https://<ref>.supabase.co`) and `SUPPORT_EMAIL`.
 4. GitHub > Actions > **Set up database** > Run workflow, with "Make new browser alert keys" ticked the first time. It applies the migrations, deploys the `notify-turn` alert function, saves its secrets and connects queue moves to it. The run's summary shows a public key: add it as the variable `EXPO_PUBLIC_VAPID_PUBLIC_KEY`. Run it again after any database change (leave the box unticked).
 5. Authentication > Emails > Magic link: put `{{ .Token }}` in the email so staff receive a 6-digit code.
@@ -70,6 +74,18 @@ Everything below can be done from a phone browser: the database and app builds r
 With a computer you can instead run `npx supabase db push`, deploy the function with `npx supabase functions deploy notify-turn --no-verify-jwt`, and set the secrets by hand; the workflow file shows each step.
 
 **Load test (optional).** GitHub > Actions > **Load test** > Run workflow sends pretend clinic traffic to the project: by default 3 clinics, each with a desk giving a token and calling the next person every 10 seconds (about 20 times a busy real desk) and 45 phones and display boards watching live, for 10 minutes. The run's summary shows how fast each step was and how many screens heard each change. It makes its own test clinics and a test staff account (`loadtest-…@example.com`) and removes them at the end; running it again also removes anything a cancelled run left. Keep clinics x screens under 190 on the free plan, which allows 200 live connections. Each default run uses roughly 150 MB of the free plan's 5 GB monthly data.
+
+### WhatsApp booking (optional)
+
+Needs a WhatsApp Business number on Meta's Cloud API. Use a number that is not on the WhatsApp app, so it doesn't clash with any number you already use for marketing.
+
+1. In your Meta app (developers.facebook.com), add the WhatsApp product and the new number. Make a system user token with `whatsapp_business_messaging` access.
+2. In GitHub add the secrets `WA_ACCESS_TOKEN` (that token), `WA_APP_SECRET` (App settings > Basic > App secret) and `WA_VERIFY_TOKEN` (any long random text you make up). Add the variable `EXPO_PUBLIC_WHATSAPP_NUMBER` (the number with country code, digits only, for example `919876543210`).
+3. Run **Set up database** again. It deploys the `whatsapp` function and saves the secrets.
+4. In the Meta app, WhatsApp > Configuration: callback URL `https://<ref>.supabase.co/functions/v1/whatsapp`, verify token = your `WA_VERIFY_TOKEN`, then subscribe to **messages**.
+5. In the myQueue app, each queue's settings: turn on "People can book from home on WhatsApp". The desk then shows a WhatsApp booking link and poster.
+
+The bot replies only inside chats the patient starts, so no message templates are needed.
 
 ### 2. Web page
 
@@ -108,6 +124,8 @@ Make a project at sentry.io and put its DSN in `EXPO_PUBLIC_SENTRY_DSN`. Names, 
 ## How visitor data is protected
 
 - Anyone can read a queue's live counter and token numbers, never names or phones (`public_tokens` view).
+- Today's join code comes from a secret per place that only staff functions and the display board (with its own board key) can read.
+- The WhatsApp function accepts only requests signed with the Meta app secret, and handles each message once.
 - Only a place's signed-in staff can read tokens or move its queues. Every action is a database function that checks membership; owners alone change settings and staff.
 - Scan-to-join limits: one open token per phone per queue, 10 joins an hour from one internet address, an optional daily limit, and no joining while a queue is paused.
 - Every night, names, phone numbers, phone ids and internet addresses from earlier days are wiped. Token counts and times stay 90 days for the report.
@@ -115,4 +133,4 @@ Make a project at sentry.io and put its DSN in `EXPO_PUBLIC_SENTRY_DSN`. Names, 
 
 ## Next steps
 
-Booking a time ahead, WhatsApp Business alerts, and a "please go to counter 3" call for places with several counters.
+Booking for a later day or a time slot, and a "please go to counter 3" call for places with several counters.

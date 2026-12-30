@@ -9,6 +9,11 @@ name: Set up database
 #   variable SUPABASE_PROJECT_REF   (the 20 letters in your project's address)
 #   variable SUPPORT_EMAIL          (shown to browsers as the sender of alerts)
 #   secret   SUPABASE_DB_PASSWORD   (optional; the CLI uses a temporary login without it)
+#   variable EXPO_PUBLIC_WEB_URL    (where the patient web page is hosted; alerts link to it)
+# For WhatsApp booking (optional; leave out to keep it off):
+#   secret   WA_ACCESS_TOKEN        (Meta system user token with whatsapp_business_messaging)
+#   secret   WA_APP_SECRET          (Meta app > App settings > Basic > App secret)
+#   secret   WA_VERIFY_TOKEN        (any long random text; type the same into Meta's webhook form)
 
 on:
   workflow_dispatch:
@@ -29,6 +34,10 @@ jobs:
       REF: ${{ vars.SUPABASE_PROJECT_REF }}
       SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
       NEW_ALERT_KEYS: ${{ inputs.new_alert_keys }}
+      WEB_URL: ${{ vars.EXPO_PUBLIC_WEB_URL }}
+      WA_ACCESS_TOKEN: ${{ secrets.WA_ACCESS_TOKEN }}
+      WA_APP_SECRET: ${{ secrets.WA_APP_SECRET }}
+      WA_VERIFY_TOKEN: ${{ secrets.WA_VERIFY_TOKEN }}
       SUPABASE_YES: '1'
       DO_NOT_TRACK: '1'
       SB: npx --yes supabase@3.6.0
@@ -57,8 +66,11 @@ jobs:
             $SB db push --remote="$REF"
           fi
 
-      - name: Deploy the alert function
-        run: $SB functions deploy notify-turn --remote="$REF" --use-api --no-verify-jwt
+      - name: Deploy the alert and WhatsApp functions
+        run: |
+          $SB functions deploy notify-turn --remote="$REF" --use-api --no-verify-jwt
+          # Meta calls this one directly, so it checks Meta's signature instead of a Supabase key
+          $SB functions deploy whatsapp --remote="$REF" --use-api --no-verify-jwt
 
       - name: Save the alert secrets
         run: |
@@ -68,7 +80,17 @@ jobs:
           {
             echo "WEBHOOK_SECRET=$webhook_secret"
             echo "VAPID_SUBJECT=mailto:$SUPPORT_EMAIL"
+            [ -z "$WEB_URL" ] || echo "WEB_URL=$WEB_URL"
           } > "$RUNNER_TEMP/secrets.env"
+          if [ -n "$WA_ACCESS_TOKEN" ] && [ -n "$WA_APP_SECRET" ] && [ -n "$WA_VERIFY_TOKEN" ]; then
+            {
+              echo "WA_ACCESS_TOKEN=$WA_ACCESS_TOKEN"
+              echo "WA_APP_SECRET=$WA_APP_SECRET"
+              echo "WA_VERIFY_TOKEN=$WA_VERIFY_TOKEN"
+            } >> "$RUNNER_TEMP/secrets.env"
+          elif [ -n "$WA_ACCESS_TOKEN$WA_APP_SECRET$WA_VERIFY_TOKEN" ]; then
+            echo "::warning::WhatsApp booking needs all three secrets: WA_ACCESS_TOKEN, WA_APP_SECRET and WA_VERIFY_TOKEN."
+          fi
 
           if [ "$NEW_ALERT_KEYS" = "true" ]; then
             keys="$(npx --yes web-push@3.6.7 generate-vapid-keys --json)"
@@ -100,4 +122,10 @@ jobs:
             echo "### Database ready"
             echo "- Migrations applied, notify-turn deployed, alerts connected."
             echo "- Still to do once in the Supabase dashboard: Authentication > Emails > Magic link, put {{ .Token }} in the email so staff get a 6-digit code."
+            if [ -n "$WA_ACCESS_TOKEN" ] && [ -n "$WA_APP_SECRET" ] && [ -n "$WA_VERIFY_TOKEN" ]; then
+              echo "- WhatsApp booking: in your Meta app, set the WhatsApp webhook to https://$REF.supabase.co/functions/v1/whatsapp with your WA_VERIFY_TOKEN, and subscribe to **messages**."
+            else
+              echo "- WhatsApp booking is off until the WA_ secrets are added (see the README)."
+            fi
+            [ -n "$WEB_URL" ] || echo "- Add the variable EXPO_PUBLIC_WEB_URL so alerts can link to the live token page."
           } >> "$GITHUB_STEP_SUMMARY"

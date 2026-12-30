@@ -58,8 +58,11 @@ function PlaceDetails({ place, onSaved }: { place: Place; onSaved: () => void })
   );
 }
 
-const blank: QueueInput = { code: '', name: '', avgMinutes: 8, selfJoin: true, dailyLimit: null, active: true };
-const toInput = (q: Queue): QueueInput => ({ id: q.id, code: q.code, name: q.name, avgMinutes: q.avgMinutes, selfJoin: q.selfJoin, dailyLimit: q.dailyLimit, active: q.active });
+const blank: QueueInput = { code: '', name: '', avgMinutes: 8, selfJoin: true, dailyLimit: null, active: true, dailyQr: true, remoteBooking: false, remoteLimit: null, confirmAhead: 3, confirmMinutes: 5 };
+const toInput = (q: Queue): QueueInput => ({
+  id: q.id, code: q.code, name: q.name, avgMinutes: q.avgMinutes, selfJoin: q.selfJoin, dailyLimit: q.dailyLimit, active: q.active,
+  dailyQr: q.dailyQr, remoteBooking: q.remoteBooking, remoteLimit: q.remoteLimit, confirmAhead: q.confirmAhead, confirmMinutes: q.confirmMinutes,
+});
 const autoCode = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 
 function Queues({ place, queues, onSaved }: { place: Place; queues: Queue[]; onSaved: () => void }) {
@@ -73,7 +76,7 @@ function Queues({ place, queues, onSaved }: { place: Place; queues: Queue[]; onS
         <View key={q.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: p.line, paddingVertical: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: p.ink, fontWeight: '700', fontSize: 16 }}>{q.name}{q.active ? '' : ' (off)'}</Text>
-            <Muted style={{ fontSize: 13 }}>{q.avgMinutes} min each · {q.selfJoin ? 'scan to join on' : 'desk only'}{q.dailyLimit ? ` · ${q.dailyLimit} a day` : ''}</Muted>
+            <Muted style={{ fontSize: 13 }}>{q.avgMinutes} min each · {q.selfJoin ? (q.dailyQr ? 'daily QR' : 'fixed QR') : 'desk only'}{q.remoteBooking ? ' · WhatsApp booking' : ''}{q.confirmAhead ? ` · confirm when ${q.confirmAhead} ahead` : ''}{q.dailyLimit ? ` · ${q.dailyLimit} a day` : ''}</Muted>
           </View>
           <SmallButton label="Edit" onPress={() => setEdit(toInput(q))} />
         </View>
@@ -88,6 +91,7 @@ function QueueForm({ place, value, onDone }: { place: Place; value: QueueInput; 
   const p = usePalette();
   const [v, setV] = useState(value);
   const [limit, setLimit] = useState(value.dailyLimit ? String(value.dailyLimit) : '');
+  const [homeLimit, setHomeLimit] = useState(value.remoteLimit ? String(value.remoteLimit) : '');
   const [busy, setBusy] = useState(false);
   const isNew = !value.id;
   const valid = v.name.trim().length > 0 && /^[a-z0-9-]{1,30}$/.test(v.code);
@@ -106,12 +110,25 @@ function QueueForm({ place, value, onDone }: { place: Place; value: QueueInput; 
         <Field label="Tokens a day (blank for no limit)" value={limit} onChangeText={t => setLimit(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} />
       </View>
       {toggle('People can join by scanning the QR', v.selfJoin, b => setV({ ...v, selfJoin: b }))}
+      {v.selfJoin && toggle('New QR every day (old photos and printouts stop working)', v.dailyQr, b => setV({ ...v, dailyQr: b }))}
+      {toggle('People can book from home on WhatsApp', v.remoteBooking, b => setV({ ...v, remoteBooking: b }))}
+      {v.remoteBooking && <Field label="Home bookings a day (blank for no limit)" value={homeLimit} onChangeText={t => setHomeLimit(t.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} />}
+      {toggle('Ask people to confirm before their turn', v.confirmAhead > 0, b => setV({ ...v, confirmAhead: b ? 3 : 0 }))}
+      {v.confirmAhead > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <Field label="Ask when this many are ahead" value={String(v.confirmAhead)}
+            onChangeText={t => setV({ ...v, confirmAhead: Math.min(20, Math.max(1, Number(t.replace(/\D/g, '')) || 1)) })} keyboardType="number-pad" maxLength={2} />
+          <Field label="Minutes to answer" value={String(v.confirmMinutes)}
+            onChangeText={t => setV({ ...v, confirmMinutes: Math.min(60, Math.max(1, Number(t.replace(/\D/g, '')) || 1)) })} keyboardType="number-pad" maxLength={2} />
+        </View>
+      )}
+      {v.confirmAhead > 0 && <Muted style={{ fontSize: 13 }}>People with alerts on get "Please confirm you are coming" when {v.confirmAhead} are ahead. No answer in {v.confirmMinutes} minutes: one reminder. No answer {v.confirmMinutes} minutes after that: the token is cancelled. They can turn it back on and go in next. Tokens with no alerts are never cancelled.</Muted>}
       {toggle('Queue is switched on', v.active, b => setV({ ...v, active: b }))}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Cancel" onPress={() => onDone(false)} />
         <Button kind="primary" label={isNew ? 'Add queue' : 'Save queue'} busy={busy} disabled={!valid} onPress={async () => {
           setBusy(true);
-          try { await backend.saveQueue(place, { ...v, dailyLimit: limit ? Math.min(9999, Number(limit)) : null }); onDone(true); }
+          try { await backend.saveQueue(place, { ...v, dailyLimit: limit ? Math.min(9999, Number(limit)) : null, remoteLimit: homeLimit ? Math.min(9999, Number(homeLimit)) : null }); onDone(true); }
           catch (e) { notify('Could not save', msg(e)); setBusy(false); }
         }} />
       </View>

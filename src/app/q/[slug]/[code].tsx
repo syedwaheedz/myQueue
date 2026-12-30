@@ -22,6 +22,7 @@ export default function LiveToken() {
   const [entry, setEntry] = useState('');
   const [alert, setAlert] = useState<{ busy?: boolean; msg?: string; on?: boolean }>({});
   const [mine, setMine] = useState<MyToken | undefined>();
+  const [answering, setAnswering] = useState(false);
 
   useEffect(() => {
     if (slug && code && myNumber) findMyToken(slug, code, myNumber).then(setMine);
@@ -40,7 +41,14 @@ export default function LiveToken() {
   const m = myNumber ? summariseFor(state, queue, myNumber) : null;
   const base = m ?? summarise(state, queue);
   const msg = !m ? null : m.mine === 'serving' ? T.turn : m.mine === 'skipped' ? T.skipped : m.mine === 'done' ? T.done
-    : m.mine === 'cancelled' ? T.cancelled : m.mine === 'unknown' ? T.unknown : isNear(m) ? T.near : T.wait;
+    : m.mine === 'cancelled' ? T.cancelled : m.mine === 'lapsed' ? T.lapsed : m.mine === 'unknown' ? T.unknown : isNear(m) ? T.near : T.wait;
+  const confirmState = m ? state.tokens.find(x => x.number === myNumber)?.confirm ?? null : null;
+  const askNow = m?.mine === 'waiting' && (confirmState === 'asked' || confirmState === 'reminded');
+  const answer = async (f: () => Promise<boolean>, failMsg: string) => {
+    setAnswering(true);
+    try { if (!(await f())) setAlert({ msg: failMsg }); } catch (e) { setAlert({ msg: e instanceof Error ? e.message : failMsg }); }
+    setAnswering(false);
+  };
   const urgent = !!m && isNear(m);
   const alertsPossible = backend.mode === 'live';
 
@@ -50,7 +58,9 @@ export default function LiveToken() {
       const r = await getPushTarget();
       if (!r.target) { setAlert({ msg: r.reason }); return; }
       const ok = await backend.subscribePush(queue, myNumber, r.target);
-      setAlert(ok ? { on: true, msg: 'Alerts are on. We will alert you when 2 people are ahead of you, and again when it is your turn.' }
+      setAlert(ok ? { on: true, msg: queue.confirmAhead > 0
+          ? `Alerts are on. When ${queue.confirmAhead} people are ahead of you, we will ask you to confirm you are coming. If you don't answer that alert or the reminder ${queue.confirmMinutes} minutes later, your token is cancelled.`
+          : 'Alerts are on. We will alert you when 2 people are ahead of you, and again when it is your turn.' }
         : { msg: 'This token is not waiting today, so alerts were not set.' });
     } catch (e) { setAlert({ msg: e instanceof Error ? e.message : 'Could not set alerts.' }); }
   };
@@ -88,6 +98,20 @@ export default function LiveToken() {
                 <Bi en={msg.en} te={msg.te} size={19} color={urgent ? '#fff' : undefined} />
               </View>
             )}
+            {askNow && (
+              <Card style={{ borderWidth: 2, borderColor: LED.red }}>
+                <Bi en={T.confirmAsk.en} te={T.confirmAsk.te} size={18} />
+                {confirmState === 'reminded' && <Text style={{ color: p.warn, fontWeight: '700' }}>Reminder: answer within {queue.confirmMinutes} minutes or this token is cancelled.</Text>}
+                <Button kind="primary" big label={`${T.coming.en} · ${T.coming.te}`} busy={answering}
+                  onPress={() => answer(() => backend.confirm(queue, myNumber), 'This token is no longer waiting.')} />
+              </Card>
+            )}
+            {m.mine === 'waiting' && confirmState === 'confirmed' && <Muted>{T.confirmed.en} · {T.confirmed.te}</Muted>}
+            {m.mine === 'lapsed' && (mine?.key ? (
+              <Button kind="primary" big label={`${T.backOn.en} · ${T.backOn.te}`} busy={answering}
+                onPress={() => answer(() => backend.reenable(mine.key!), 'Could not turn the token back on. Please ask at the desk.')} />
+            ) : <Muted>Please ask at the desk to bring your token back.</Muted>)}
+            {m.mine === 'lapsed' && mine?.key && <Muted>You will go in right after the person who is inside now.</Muted>}
             {m.mine === 'waiting' && alertsPossible && !alert.on && (
               <Card>
                 <Button kind="primary" label={T.alertMe.en} onPress={alertMe} busy={alert.busy} />

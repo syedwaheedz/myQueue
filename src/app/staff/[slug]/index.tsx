@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, Share, Switch, Text, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Bi, Button, Card, Field, LedPanel, Muted, Notice, Screen, SectionTitle, SmallButton, StaleNotice, page } from '../../../components/ui';
 import { usePlace, useQueueState } from '../../../lib/useQueue';
-import { summarise, waNumber, type Place, type Queue, type Token } from '../../../lib/queue';
-import { backend, type Role } from '../../../lib/backend';
-import { joinLink, placeLink, queueLink } from '../../../lib/config';
+import { formatDay, summarise, waNumber, type Place, type Queue, type Token } from '../../../lib/queue';
+import { backend, type DayCode, type Role } from '../../../lib/backend';
+import { joinLink, placeLink, queueLink, whatsappBookLink } from '../../../lib/config';
 import { confirm, notify } from '../../../lib/confirm';
 import { usePalette } from '../../../lib/theme';
 
@@ -48,6 +48,62 @@ export default function FrontDesk() {
   );
 }
 
+/** Today's QR (printable sheet and display board) and the WhatsApp booking link. */
+function QrCard({ place, queue, role }: { place: Place; queue: Queue; role: Role | null }) {
+  const daily = queue.selfJoin && queue.dailyQr;
+  const [code, setCode] = useState<DayCode | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (daily) backend.todayCode(place).then(setCode).catch(() => setCode(null));
+  }, [daily, place]);
+  const waLink = queue.remoteBooking ? whatsappBookLink(place.slug) : '';
+  const poster = (kind?: 'wa') => router.push({ pathname: '/poster/[slug]/[code]', params: kind ? { slug: place.slug, code: queue.code, kind } : { slug: place.slug, code: queue.code } });
+  const board = async () => {
+    setBusy('board');
+    try { router.push({ pathname: '/board/[slug]', params: { slug: place.slug, b: await backend.boardKey(place) } }); }
+    catch (e) { notify('Could not open the board', e instanceof Error ? e.message : 'Please try again.'); }
+    setBusy(null);
+  };
+  const renew = async () => {
+    if (!(await confirm('Make a new QR now?', "Use this if today's QR was shared outside the clinic. Sheets printed earlier today stop working, so print a new one. The display board changes within 5 minutes.", 'Make new QR'))) return;
+    setBusy('renew');
+    try { setCode(await backend.newCode(place)); } catch (e) { notify('Could not make a new QR', e instanceof Error ? e.message : 'Please try again.'); }
+    setBusy(null);
+  };
+  const resetBoard = async () => {
+    if (!(await confirm('Give the board a new link?', 'Boards opened with the old link stop showing the QR. Open the display board again from this screen on the screen you use.', 'New link'))) return;
+    try { await backend.resetBoardKey(place); notify('Done', 'Open the display board again from this screen.'); } catch (e) { notify('Could not change it', e instanceof Error ? e.message : 'Please try again.'); }
+  };
+  return (
+    <Card>
+      <SectionTitle>{daily ? "Today's QR and display" : 'QR poster and display'}</SectionTitle>
+      <Muted>{daily
+        ? `The QR changes every day, so photos and old printouts stop working. ${code ? `Today's QR works on ${formatDay(code.day)} only.` : ''} Print a new sheet each morning for the notice board, so people can join even when the screen is off.`
+        : queue.selfJoin ? 'People scan the poster to join this queue by themselves.' : 'Scan to join is off for this queue. The poster lets people track their token.'}</Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Button kind="primary" label={daily ? "Print today's QR" : 'Print poster'} onPress={() => poster()} />
+        <Button label="Display board" busy={busy === 'board'} onPress={board} />
+        {!daily && <Button label="Share link" onPress={() => Share.share({ message: queue.selfJoin ? joinLink(place.slug, queue.code) : placeLink(place.slug) })} />}
+      </View>
+      {waLink ? (
+        <>
+          <Muted>People at home book on WhatsApp. Share this link, or print a WhatsApp poster for outside the clinic.</Muted>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            <Button label="Share WhatsApp booking link" onPress={() => Share.share({ message: `Book a token at ${place.name} on WhatsApp: ${waLink}` })} />
+            <Button label="WhatsApp poster" onPress={() => poster('wa')} />
+          </View>
+        </>
+      ) : queue.remoteBooking ? <Muted>WhatsApp booking is on, but this app has no WhatsApp number set yet (see the setup guide).</Muted> : null}
+      {daily && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <SmallButton label={busy === 'renew' ? 'Making…' : 'Make a new QR now'} onPress={renew} />
+          {role === 'owner' && <SmallButton label="New display board link" onPress={resetBoard} />}
+        </View>
+      )}
+    </Card>
+  );
+}
+
 function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role | null }) {
   const p = usePalette();
   const { state, error, refresh } = useQueueState(queue, true);
@@ -57,6 +113,7 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
   const [busy, setBusy] = useState<string | null>(null);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [home, setHome] = useState(false);
 
   if (!state) return <View style={{ padding: 20 }}>{error ? <Notice text={error} /> : <Muted>Loading…</Muted>}</View>;
   const m = summarise(state, queue);
@@ -75,11 +132,11 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
   const Row = ({ t, action }: { t: Token; action: React.ReactNode }) => (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: p.line, paddingVertical: 8 }}>
       <Text style={{ width: 52, fontSize: 22, fontWeight: '800', color: p.ink }}>{t.number}</Text>
-      <Text numberOfLines={1} style={{ flex: 1, color: p.mute }}>{t.name || 'No name'}{t.phone ? ` · ${t.phone}` : ''}{t.source === 'self' ? ' · joined by QR' : ''}</Text>
+      <Text numberOfLines={1} style={{ flex: 1, color: p.mute }}>{t.name || 'No name'}{t.phone ? ` · ${t.phone}` : ''}{t.source === 'self' ? ' · joined by QR' : t.source === 'remote' ? ' · home booking' : ''}{t.status === 'lapsed' ? ' · did not confirm' : t.confirm === 'confirmed' ? ' · confirmed' : t.confirm ? ' · asked to confirm' : ''}</Text>
       {action}
     </View>
   );
-  const nav = (pathname: '/staff/[slug]/settings' | '/staff/[slug]/report' | '/board/[slug]') => router.push({ pathname, params: { slug: place.slug } });
+  const nav = (pathname: '/staff/[slug]/settings' | '/staff/[slug]/report') => router.push({ pathname, params: { slug: place.slug } });
 
   return (
     <ScrollView contentContainerStyle={page}>
@@ -99,8 +156,14 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
           <Field label="Name (optional)" value={name} onChangeText={setName} maxLength={60} />
           <Field label="WhatsApp number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={16} placeholder="10 digits" />
         </View>
-        <Button kind="primary" label={`Give token ${state.lastIssued + 1}`} busy={busy === 'issue'} onPress={() => act('issue', async () => {
-          const n = await backend.issue(queue, name, phone);
+        {queue.remoteBooking && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
+            <Text style={{ color: p.ink, fontSize: 16, flex: 1 }}>Booked from home (for example by phone)</Text>
+            <Switch value={home} onValueChange={setHome} accessibilityLabel="Booked from home" />
+          </View>
+        )}
+        <Button kind="primary" label={`Give ${home ? 'home booking' : 'token'} ${state.lastIssued + 1}`} busy={busy === 'issue'} onPress={() => act('issue', async () => {
+          const n = await backend.issue(queue, name, phone, home && queue.remoteBooking);
           setIssued({ number: n, status: 'waiting', name: name.trim(), phone: phone.replace(/[^0-9+]/g, '') });
           setName(''); setPhone('');
         })} />
@@ -118,20 +181,12 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
         {m.waiting.length ? m.waiting.map(t => <Row key={t.number} t={t} action={t.phone ? <SmallButton label="WhatsApp" onPress={() => sendWa(t)} /> : null} />) : <Muted>Nobody waiting.</Muted>}
       </Card>
       <Card>
-        <SectionTitle>Skipped ({m.skipped.length})</SectionTitle>
+        <SectionTitle>Skipped or not confirmed ({m.skipped.length})</SectionTitle>
         {m.skipped.length ? m.skipped.map(t => <Row key={t.number} t={t} action={<SmallButton label="Recall" onPress={() => act('recall', () => backend.recall(queue, t.number))} />} />)
           : <Muted>Tap "Not here" when a person does not come in. Recall them here when they return.</Muted>}
       </Card>
 
-      <Card>
-        <SectionTitle>QR poster and display</SectionTitle>
-        <Muted>{queue.selfJoin ? 'People scan the poster to join this queue by themselves.' : 'Scan to join is off for this queue. The poster lets people track their token.'}</Muted>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <Button kind="primary" label="Print poster" onPress={() => router.push({ pathname: '/poster/[slug]/[code]', params: { slug: place.slug, code: queue.code } })} />
-          <Button label="Display board" onPress={() => nav('/board/[slug]')} />
-          <Button label="Share link" onPress={() => Share.share({ message: queue.selfJoin ? joinLink(place.slug, queue.code) : placeLink(place.slug) })} />
-        </View>
-      </Card>
+      <QrCard place={place} queue={queue} role={role} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         <Button label="Visit report" onPress={() => nav('/staff/[slug]/report')} />
