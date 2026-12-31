@@ -21,11 +21,11 @@ export default function StaffHome() {
   }, []);
   useEffect(() => { load(); return backend.onAuthChange(load); }, [load]);
 
-  if (email === undefined) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
+  if (email === undefined) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
   if (!email) return <SignIn onDone={load} />;
   return (
     <Screen>
-      <ScrollView contentContainerStyle={[page, { maxWidth: 560, padding: 20 }]}>
+      <ScrollView contentContainerStyle={[page, { maxWidth: 560, padding: 24 }]}>
         <Muted>Signed in as {email}{backend.mode === 'demo' ? ' (demo)' : ''}</Muted>
         {err && <Notice text={err} />}
         <H1>Your places</H1>
@@ -49,7 +49,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
   const run = async (f: () => Promise<void>) => { setBusy(true); setErr(null); try { await f(); } catch (x) { setErr(x instanceof Error ? x.message : 'Something went wrong.'); } setBusy(false); };
   return (
     <Screen>
-      <ScrollView contentContainerStyle={[page, { maxWidth: 480, padding: 20 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[page, { maxWidth: 480, padding: 24 }]} keyboardShouldPersistTaps="handled">
         <H1>Business sign in</H1>
         <Muted>We email you a 6-digit code. No password needed.</Muted>
         {err && <Notice text={err} />}
@@ -57,7 +57,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         {!sent ? (
           <Button kind="primary" label="Email me a code" busy={busy} disabled={!/^\S+@\S+\.\S+$/.test(email)} onPress={() => run(async () => { await backend.sendCode(email); setSent(true); })} />
         ) : (
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 16 }}>
             <Field label="6-digit code" value={code} onChangeText={v => setCode(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={6} autoComplete="one-time-code" textContentType="oneTimeCode" />
             <Button kind="primary" label="Sign in" busy={busy} disabled={code.length < 6} onPress={() => run(async () => { await backend.verifyCode(email, code); onDone(); })} />
             <Button label="Use a different email" onPress={() => { setSent(false); setCode(''); }} />
@@ -88,7 +88,7 @@ function NewPlace({ onCreated }: { onCreated: () => void }) {
       <Field label="Name, as on your board" value={name} onChangeText={v => { setName(v); setSlug(autoSlug(v)); }} maxLength={80} placeholder="Sai Clinic" />
       <Field label="Short code for links (letters, numbers, dashes)" value={slug} onChangeText={v => setSlug(v.toLowerCase().replace(/[^a-z0-9-]/g, ''))} autoCapitalize="none" maxLength={40} />
       <Field label="Address (shown on the poster)" value={address} onChangeText={setAddress} maxLength={160} placeholder="Near Clock Tower, Mahabubnagar" />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Field label="First queue name" value={queueName} onChangeText={setQueueName} maxLength={60} placeholder="General, Dr. Rao, Men's section" />
         <Field label="Usual minutes per person" value={avg} onChangeText={v => setAvg(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={3} />
       </View>

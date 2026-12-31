@@ -13,9 +13,9 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     if (!this.state.failed) return this.props.children;
     return (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 16 }}>
-        <Text style={{ fontSize: 22, fontWeight: '800' }}>Something went wrong</Text>
+        <Text style={{ fontSize: 24, fontWeight: '800' }}>Something went wrong</Text>
         <Text style={{ fontSize: 16 }}>Please go back and try again. Your token is safe.</Text>
-        <Text accessibilityRole="button" onPress={() => this.setState({ failed: false })} style={{ fontSize: 18, fontWeight: '700', color: '#0b5d63', paddingVertical: 12 }}>Try again</Text>
+        <Text accessibilityRole="button" onPress={() => this.setState({ failed: false })} style={{ fontSize: 16, fontWeight: '700', color: '#0b5d63', paddingVertical: 12 }}>Try again</Text>
       </View>
     );
   }

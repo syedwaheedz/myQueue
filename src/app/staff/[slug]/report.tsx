@@ -29,13 +29,13 @@ export default function Report() {
   const waits = (rows ?? []).filter(r => r.avgWaitMinutes != null);
   const avgWait = waits.length ? Math.round(waits.reduce((a, r) => a + (r.avgWaitMinutes ?? 0), 0) / waits.length) : null;
 
-  if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
-  if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
+  if (error) return <Screen style={{ padding: 24 }}><Notice text={error} /></Screen>;
+  if (!place) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
 
   const csv = () => ['day,queue,tokens,served,not here,joined by QR,booked from home,avg wait (min)',
     ...(rows ?? []).map(r => [r.day, `"${r.queueName.replace(/"/g, "'")}"`, r.issued, r.served, r.skipped, r.selfJoined, r.homeBooked, r.avgWaitMinutes ?? ''].join(','))].join('\n');
   const Stat = ({ label, value }: { label: string; value: string | number }) => (
-    <Card style={{ flexGrow: 1, flexBasis: 140 }}><Muted>{label}</Muted><Text style={{ fontSize: 30, fontWeight: '800', color: p.ink }}>{value}</Text></Card>
+    <Card style={{ flexGrow: 1, flexBasis: 140 }}><Muted>{label}</Muted><Text style={{ fontSize: 48, fontWeight: '800', color: p.ink }}>{value}</Text></Card>
   );
 
   return (
@@ -54,7 +54,7 @@ export default function Report() {
         {backend.mode === 'demo' && <Muted>The demo shows today only.</Muted>}
         {!rows ? <Muted>Loading…</Muted> : (
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Stat label="Tokens" value={total.issued} />
               <Stat label="Served" value={total.served} />
               <Stat label="Joined by QR" value={total.issued ? `${Math.round((100 * total.self) / total.issued)}%` : '–'} />

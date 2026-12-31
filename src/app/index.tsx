@@ -24,7 +24,7 @@ export default function Home() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={[page, { padding: 20, maxWidth: 560 }]}>
+      <ScrollView contentContainerStyle={[page, { padding: 24, maxWidth: 560 }]}>
         <View style={{ gap: 4 }}>
           <H1>Wait anywhere, not in the line</H1>
           <Muted>Join the queue at a clinic, lab or shop from your phone, and come back when your turn is near.</Muted>

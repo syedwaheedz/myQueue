@@ -17,8 +17,8 @@ export default function FrontDesk() {
   useEffect(() => { backend.myPlaces().then(cs => setRole(cs.find(c => c.slug === slug)?.role ?? null)).catch(() => setRole(null)); }, [slug]);
   useFocusEffect(React.useCallback(() => { reload(); }, [reload]));
 
-  if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
-  if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
+  if (error) return <Screen style={{ padding: 24 }}><Notice text={error} /></Screen>;
+  if (!place) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
   const open = queues.filter(x => x.active);
   const queue = open.find(x => x.code === q) ?? open[0] ?? null;
 
@@ -39,7 +39,7 @@ export default function FrontDesk() {
         </ScrollView>
       )}
       {queue ? <Desk key={queue.id} place={place} queue={queue} role={role} /> : (
-        <View style={{ padding: 20, gap: 12 }}>
+        <View style={{ padding: 24, gap: 16 }}>
           <Notice text="No queue is switched on here." />
           {role === 'owner' && <Button label="Open settings" onPress={() => router.push({ pathname: '/staff/[slug]/settings', params: { slug: place.slug } })} />}
         </View>
@@ -80,7 +80,7 @@ function QrCard({ place, queue, role }: { place: Place; queue: Queue; role: Role
       <Muted>{daily
         ? `The QR changes every day, so photos and old printouts stop working. ${code ? `Today's QR works on ${formatDay(code.day)} only.` : ''} Print a new sheet each morning for the notice board, so people can join even when the screen is off.`
         : queue.selfJoin ? 'People scan the poster to join this queue by themselves.' : 'Scan to join is off for this queue. The poster lets people track their token.'}</Muted>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button kind="primary" label={daily ? "Print today's QR" : 'Print poster'} onPress={() => poster()} />
         <Button label="Display board" busy={busy === 'board'} onPress={board} />
         {!daily && <Button label="Share link" onPress={() => Share.share({ message: queue.selfJoin ? joinLink(place.slug, queue.code) : placeLink(place.slug) })} />}
@@ -88,14 +88,14 @@ function QrCard({ place, queue, role }: { place: Place; queue: Queue; role: Role
       {waLink ? (
         <>
           <Muted>People at home book on WhatsApp. Share this link, or print a WhatsApp poster for outside the clinic.</Muted>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <Button label="Share WhatsApp booking link" onPress={() => Share.share({ message: `Book a token at ${place.name} on WhatsApp: ${waLink}` })} />
             <Button label="WhatsApp poster" onPress={() => poster('wa')} />
           </View>
         </>
       ) : queue.remoteBooking ? <Muted>WhatsApp booking is on, but this app has no WhatsApp number set yet (see the setup guide).</Muted> : null}
       {daily && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <SmallButton label={busy === 'renew' ? 'Making…' : 'Make a new QR now'} onPress={renew} />
           {role === 'owner' && <SmallButton label="New display board link" onPress={resetBoard} />}
         </View>
@@ -115,7 +115,7 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
   const [note, setNote] = useState('');
   const [home, setHome] = useState(false);
 
-  if (!state) return <View style={{ padding: 20 }}>{error ? <Notice text={error} /> : <Muted>Loading…</Muted>}</View>;
+  if (!state) return <View style={{ padding: 24 }}>{error ? <Notice text={error} /> : <Muted>Loading…</Muted>}</View>;
   const m = summarise(state, queue);
 
   const act = async (key: string, f: () => Promise<unknown>) => {
@@ -130,8 +130,8 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
     Linking.openURL(`https://wa.me/${waNumber(t.phone)}?text=${encodeURIComponent(waMessage(t))}`).catch(() => notify('WhatsApp', 'Could not open WhatsApp on this phone.'));
   };
   const Row = ({ t, action }: { t: Token; action: React.ReactNode }) => (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderColor: p.line, paddingVertical: 8 }}>
-      <Text style={{ width: 52, fontSize: 22, fontWeight: '800', color: p.ink }}>{t.number}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderColor: p.line, paddingVertical: 8 }}>
+      <Text style={{ width: 52, fontSize: 24, fontWeight: '800', color: p.ink }}>{t.number}</Text>
       <Text numberOfLines={1} style={{ flex: 1, color: p.mute }}>{t.name || 'No name'}{t.phone ? ` · ${t.phone}` : ''}{t.source === 'self' ? ' · joined by QR' : t.source === 'remote' ? ' · home booking' : ''}{t.status === 'lapsed' ? ' · did not confirm' : t.confirm === 'confirmed' ? ' · confirmed' : t.confirm ? ' · asked to confirm' : ''}</Text>
       {action}
     </View>
@@ -145,14 +145,14 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
       <LedPanel number={m.current} size={110} />
       {state.paused && <Notice text={`Queue paused${state.notice ? ': ' + state.notice : ''}. Nobody can join by QR until you resume.`} />}
       <Button kind="primary" big label={m.waiting.length ? `Next → ${m.waiting[0].number}` : 'Nobody waiting'} disabled={!m.waiting.length} busy={busy === 'next'} onPress={() => act('next', () => backend.next(queue, false))} />
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button label={m.serving ? `Not here: skip ${m.serving.number}` : 'Skip'} disabled={!m.serving} busy={busy === 'skip'} onPress={() => act('skip', () => backend.next(queue, true))} />
         <Button label={state.paused ? 'Resume queue' : 'Pause queue'} busy={busy === 'pause'} onPress={() => state.paused ? act('pause', () => backend.pause(queue, false, '')) : setPauseOpen(true)} />
       </View>
 
       <Card>
         <Bi en="New token at the desk" te="కొత్త టోకెన్" size={18} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Field label="Name (optional)" value={name} onChangeText={setName} maxLength={60} />
           <Field label="WhatsApp number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={16} placeholder="10 digits" />
         </View>
@@ -168,8 +168,8 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
           setName(''); setPhone('');
         })} />
         {issued && (
-          <View style={{ borderWidth: 2, borderStyle: 'dashed', borderColor: p.act, borderRadius: 12, padding: 12, gap: 8 }}>
-            <Text style={{ color: p.ink, fontSize: 16 }}>Token <Text style={{ fontSize: 34, fontWeight: '800', color: p.act }}>{issued.number}</Text>{issued.name ? ` for ${issued.name}` : ''}</Text>
+          <View style={{ borderWidth: 2, borderStyle: 'dashed', borderColor: p.act, borderRadius: 12, padding: 16, gap: 8 }}>
+            <Text style={{ color: p.ink, fontSize: 16 }}>Token <Text style={{ fontSize: 48, fontWeight: '800', color: p.act }}>{issued.number}</Text>{issued.name ? ` for ${issued.name}` : ''}</Text>
             {issued.phone ? <Button kind="primary" label="Send on WhatsApp" onPress={() => sendWa(issued)} />
               : <Button label="Share tracking link" onPress={() => Share.share({ message: waMessage(issued) })} />}
           </View>
@@ -188,7 +188,7 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
 
       <QrCard place={place} queue={queue} role={role} />
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button label="Visit report" onPress={() => nav('/staff/[slug]/report')} />
         {role === 'owner' && <Button label="Settings" onPress={() => nav('/staff/[slug]/settings')} />}
       </View>
@@ -202,11 +202,11 @@ function Desk({ place, queue, role }: { place: Place; queue: Queue; role: Role |
       </Card>
 
       <Modal visible={pauseOpen} transparent animationType="fade" onRequestClose={() => setPauseOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }}>
           <Card style={{ backgroundColor: p.bg }}>
             <SectionTitle>Pause the queue</SectionTitle>
             <Field label="Message for visitors (optional)" value={note} onChangeText={setNote} maxLength={140} placeholder="Doctor back at 6 PM" />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button label="Cancel" onPress={() => setPauseOpen(false)} />
               <Button kind="primary" label="Pause" onPress={() => { setPauseOpen(false); act('pause', () => backend.pause(queue, true, note)); setNote(''); }} />
             </View>

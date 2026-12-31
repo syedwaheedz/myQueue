@@ -48,12 +48,12 @@ export default function Poster() {
     validDay: daily && day ? formatDay(day.day) : null, kind: wa ? 'wa' : 'queue',
   }) : '', [place, queue, link, daily, day, wa]);
 
-  if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
-  if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
-  if (!queue) return <Screen style={{ padding: 20 }}><Notice text="This queue was not found." /></Screen>;
-  if (dayError) return <Screen style={{ padding: 20 }}><Notice text={`${dayError} Today's QR can be printed by this place's staff only.`} /></Screen>;
-  if (wa && !link) return <Screen style={{ padding: 20 }}><Notice text="No WhatsApp number is set for this app yet." /></Screen>;
-  if (!link) return <Screen style={{ padding: 20 }}><Muted>Loading today's QR…</Muted></Screen>;
+  if (error) return <Screen style={{ padding: 24 }}><Notice text={error} /></Screen>;
+  if (!place) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
+  if (!queue) return <Screen style={{ padding: 24 }}><Notice text="This queue was not found." /></Screen>;
+  if (dayError) return <Screen style={{ padding: 24 }}><Notice text={`${dayError} Today's QR can be printed by this place's staff only.`} /></Screen>;
+  if (wa && !link) return <Screen style={{ padding: 24 }}><Notice text="No WhatsApp number is set for this app yet." /></Screen>;
+  if (!link) return <Screen style={{ padding: 24 }}><Muted>Loading today's QR…</Muted></Screen>;
 
   const print = async () => {
     if (Platform.OS === 'web') { printOnWeb(html); return; }
@@ -79,13 +79,13 @@ export default function Poster() {
         <Card style={{ alignItems: 'center', borderWidth: 1, borderColor: p.line }}>
           <PlaceHeader name={place.name} logoUrl={place.logoUrl} center />
           {queue.name !== 'General' && (
-            <View style={{ backgroundColor: '#0b5d63', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 18 }}>
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 20, textTransform: 'uppercase' }}>{queue.name}</Text>
+            <View style={{ backgroundColor: '#0b5d63', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 16 }}>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 24, textTransform: 'uppercase' }}>{queue.name}</Text>
             </View>
           )}
           <Text style={{ fontSize: 24, fontWeight: '800', color: p.ink, textAlign: 'center' }}>{head.en}</Text>
           <Text style={{ fontSize: 16, color: p.mute, textAlign: 'center' }}>{head.te}</Text>
-          {daily && day && <Text style={{ color: '#c62828', fontWeight: '800', fontSize: 18, textAlign: 'center' }}>{T.todayOnly.en}: {formatDay(day.day)}</Text>}
+          {daily && day && <Text style={{ color: '#c62828', fontWeight: '800', fontSize: 16, textAlign: 'center' }}>{T.todayOnly.en}: {formatDay(day.day)}</Text>}
           <QrCode value={link} size={240} />
           {place.address ? <Text style={{ color: p.mute, textAlign: 'center' }}>{place.address}</Text> : null}
         </Card>

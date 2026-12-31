@@ -32,9 +32,9 @@ export default function JoinScreen() {
     findMyToken(slug, code).then(t => { if (t?.key) openToken(slug, code, t.number, true); });
   }, [slug, code]);
 
-  if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
-  if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
-  if (!queue) return <Screen style={{ padding: 20, gap: 12 }}><Notice text="This queue is not open right now." /><Button label="See this place" onPress={() => router.replace({ pathname: '/p/[slug]', params: { slug: place.slug } })} /></Screen>;
+  if (error) return <Screen style={{ padding: 24 }}><Notice text={error} /></Screen>;
+  if (!place) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
+  if (!queue) return <Screen style={{ padding: 24, gap: 16 }}><Notice text="This queue is not open right now." /><Button label="See this place" onPress={() => router.replace({ pathname: '/p/[slug]', params: { slug: place.slug } })} /></Screen>;
 
   const m = state ? summarise(state, queue) : null;
   // Problems that don't depend on the name. An old or shared link has no code for today.
@@ -59,7 +59,7 @@ export default function JoinScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: place.name }} />
-      <ScrollView contentContainerStyle={[page, { maxWidth: 520, padding: 20 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[page, { maxWidth: 520, padding: 24 }]} keyboardShouldPersistTaps="handled">
         <PlaceHeader name={place.name} address={place.address} logoUrl={place.logoUrl} sub={queue.name !== 'General' ? queue.name : undefined} />
         <LedPanel number={m?.current ?? 0} size={80} />
         {m && <Muted>{m.waiting.length} waiting now · {T.minutes.en(Math.round(m.waiting.length * m.avgMinutes))} for a new token</Muted>}

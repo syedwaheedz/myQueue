@@ -6,10 +6,10 @@ import { usePalette } from '../lib/theme';
 // Plain-language privacy notice. The business running myQueue should review it, add its legal name and contact, and host it at /privacy.
 export default function Privacy() {
   const p = usePalette();
-  const P = ({ children }: { children: React.ReactNode }) => <Text style={{ color: p.ink, fontSize: 16, lineHeight: 23 }}>{children}</Text>;
+  const P = ({ children }: { children: React.ReactNode }) => <Text style={{ color: p.ink, fontSize: 16, lineHeight: 24 }}>{children}</Text>;
   return (
     <Screen>
-      <ScrollView contentContainerStyle={[page, { maxWidth: 640, padding: 20 }]}>
+      <ScrollView contentContainerStyle={[page, { maxWidth: 640, padding: 24 }]}>
         <H1>Privacy</H1>
         <Muted>Last updated 29 December 2026</Muted>
         <SectionTitle>Visitors</SectionTitle>

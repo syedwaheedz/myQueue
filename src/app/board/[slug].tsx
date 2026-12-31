@@ -3,6 +3,7 @@ import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
 import { QrCode } from '../../components/QrCode';
+import { Ambient } from '../../components/ui';
 import { usePlace, useQueueState } from '../../lib/useQueue';
 import { formatDay, indiaToday, summarise, type Queue } from '../../lib/queue';
 import { joinLink, placeDayLink, placeLink } from '../../lib/config';
@@ -14,16 +15,17 @@ function Tile({ queue, size, showName }: { queue: Queue; size: number; showName:
   const { state } = useQueueState(queue, false);
   const m = state ? summarise(state, queue) : null;
   return (
-    <View style={{ flex: 1, minWidth: 260, backgroundColor: '#1a1e21', borderRadius: 20, padding: 16, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ flex: 1, minWidth: 264, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', borderRadius: 24, padding: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <Ambient a={LED.red} b={LED.red} strength={0.22} id="tile" />
       {showName && <Text style={{ color: '#fff', fontSize: Math.max(22, size * 0.16), fontWeight: '800', textAlign: 'center' }} numberOfLines={1}>{queue.name}</Text>}
       <Text style={{ color: LED.label, fontSize: Math.max(16, size * 0.1) }}>{T.nowServing.en} · {T.nowServing.te}</Text>
       <Text style={{ color: LED.red, fontSize: size, lineHeight: size * 1.05, fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(255,42,26,0.6)', textShadowRadius: 24 }}>{m?.current || '–'}</Text>
       {state?.paused ? (
         <Text style={{ color: '#ffb347', fontSize: Math.max(18, size * 0.12), fontWeight: '700', textAlign: 'center' }}>{T.paused.en}{state.notice ? `: ${state.notice}` : ''}</Text>
       ) : (
-        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
           {(m?.waiting ?? []).slice(0, 4).map(t => (
-            <Text key={t.number} style={{ color: LED.soft, backgroundColor: '#262b2f', borderRadius: 12, paddingHorizontal: 14, fontSize: Math.max(28, size * 0.22), fontWeight: '800' }}>{t.number}</Text>
+            <Text key={t.number} style={{ color: LED.soft, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 16, paddingHorizontal: 16, fontSize: Math.max(28, size * 0.22), fontWeight: '800' }}>{t.number}</Text>
           ))}
         </View>
       )}
@@ -69,8 +71,9 @@ export default function Board() {
     : daily ? placeDayLink(place.slug, today?.code) : placeLink(place.slug);
   const qrSize = Math.max(110, Math.min(200, width * 0.13));
   return (
-    <View style={{ flex: 1, backgroundColor: LED.bg, padding: 20, gap: 16 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+    <View style={{ flex: 1, backgroundColor: LED.bg, padding: 24, gap: 16 }}>
+      <Ambient a="#1d8f97" b="#b4532a" strength={0.3} id="board" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         {place.logoUrl ? <Image source={{ uri: place.logoUrl }} style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: '#fff' }} resizeMode="contain" /> : null}
         <Pressable onLongPress={() => router.back()} accessibilityHint="Long press to leave the board" style={{ flex: 1 }}>
           <Text style={{ color: '#fff', fontSize: Math.max(24, width * 0.03), fontWeight: '800' }} numberOfLines={1}>{place.name}</Text>
