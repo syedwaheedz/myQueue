@@ -14,18 +14,18 @@ function QueueCard({ place, queue, day }: { place: Place; queue: Queue; day?: st
   const m = state ? summarise(state, queue) : null;
   return (
     <Card>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: p.ink }}>{queue.name}</Text>
+          <Text style={{ fontSize: 24, fontWeight: '800', color: p.ink }}>{queue.name}</Text>
           <Muted>{m ? `${m.waiting.length} waiting · ${T.waiting.te} ${m.waiting.length}` : 'Loading…'}</Muted>
           {state?.paused && <Text style={{ color: p.warn, fontWeight: '700' }}>{T.paused.en}{state.notice ? `: ${state.notice}` : ''}</Text>}
         </View>
-        <View style={{ backgroundColor: LED.bg, borderRadius: 12, paddingVertical: 6, paddingHorizontal: 14, alignItems: 'center', minWidth: 84 }}>
-          <Text style={{ color: LED.label, fontSize: 11 }}>{T.nowServing.en}</Text>
-          <Text style={{ color: LED.red, fontSize: 36, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{m?.current || '–'}</Text>
+        <View style={{ backgroundColor: LED.bg, borderRadius: 12, paddingVertical: 6, paddingHorizontal: 16, alignItems: 'center', minWidth: 84 }}>
+          <Text style={{ color: LED.label, fontSize: 13 }}>{T.nowServing.en}</Text>
+          <Text style={{ color: LED.red, fontSize: 48, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{m?.current || '–'}</Text>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         {queue.selfJoin && (!queue.dailyQr || day) && <Button kind="primary" label={T.join.en} onPress={() => router.push({ pathname: '/j/[slug]/[code]', params: day ? { slug: place.slug, code: queue.code, k: day } : { slug: place.slug, code: queue.code } })} />}
         <Button label="I have a token" onPress={() => router.push({ pathname: '/q/[slug]/[code]', params: { slug: place.slug, code: queue.code } })} />
       </View>
@@ -37,8 +37,8 @@ function QueueCard({ place, queue, day }: { place: Place; queue: Queue; day?: st
 export default function PlacePage() {
   const { slug, k } = useLocalSearchParams<{ slug: string; k?: string }>();
   const { place, queues, error } = usePlace(slug);
-  if (error) return <Screen style={{ padding: 20 }}><Notice text={error} /></Screen>;
-  if (!place) return <Screen style={{ padding: 20 }}><Muted>Loading…</Muted></Screen>;
+  if (error) return <Screen style={{ padding: 24 }}><Notice text={error} /></Screen>;
+  if (!place) return <Screen style={{ padding: 24 }}><Muted>Loading…</Muted></Screen>;
   const open = queues.filter(q => q.active);
   return (
     <Screen>

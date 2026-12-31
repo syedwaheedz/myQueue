@@ -12,7 +12,7 @@ export default function Scan() {
   if (!perm) return <Screen />;
   if (!perm.granted) {
     return (
-      <Screen style={{ padding: 20, gap: 12, justifyContent: 'center' }}>
+      <Screen style={{ padding: 24, gap: 16, justifyContent: 'center' }}>
         <Muted>The camera is used only to read the queue's QR code. Nothing is recorded.</Muted>
         <Button kind="primary" label="Allow camera" onPress={requestPerm} />
       </Screen>
@@ -28,7 +28,7 @@ export default function Scan() {
           done.current = true;
           openLink(hit, true);
         }} />
-      <View style={{ position: 'absolute', bottom: 40, left: 20, right: 20, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 12, padding: 12 }}>
+      <View style={{ position: 'absolute', bottom: 40, left: 20, right: 20, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 12, padding: 16 }}>
         <Muted style={{ color: '#fff', textAlign: 'center' }}>
           {wrong ? 'That QR code is not a myQueue code. Look for the "Scan to join the queue" poster.' : 'Point the camera at the "Scan to join the queue" poster.'}
         </Muted>
